@@ -1,0 +1,17 @@
+# Superpowers brainstorming artifacts (mockups, local sessions)
+.superpowers/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+*.swp
+.DS_Store
