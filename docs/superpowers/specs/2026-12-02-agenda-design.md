@@ -128,7 +128,7 @@ Plasma 6 applet (QML)
         | HTTP JSON on 127.0.0.1:49153
         v
 Python backend (agenda)
-  server.py          localhost HTTP server + background sync
+  server.py          localhost HTTP server + on-demand sync
   calendar_service.py Google Calendar API + OAuth
   recurrence.py      RRULE parse/serialize/split helpers
   moon.py            local phase calculation
@@ -139,9 +139,10 @@ Google Calendar API v3
 ```
 
 The backend is the only component that talks to Google. The QML widget never
-sees OAuth tokens or client secrets. The backend serves cached state instantly
-and refreshes in the background, so the widget paints before the network is
-ready.
+sees OAuth tokens or client secrets. The backend serves cached state instantly;
+the widget requests a sync on startup, every 15 minutes, after every mutation,
+and when the user presses Refresh now. The backend serializes syncs and never
+holds a lock across network I/O.
 
 ### Layout ownership
 
