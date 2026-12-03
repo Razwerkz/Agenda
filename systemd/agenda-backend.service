@@ -1,0 +1,15 @@
+[Unit]
+Description=Agenda Local Backend Service (Google Calendar)
+After=network-online.target graphical-session.target dbus.socket
+Wants=dbus.socket
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/agenda/venv/bin/python -m agenda.server --host 127.0.0.1 --port 49153
+Restart=on-failure
+RestartSec=5
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+
+[Install]
+WantedBy=graphical-session.target
