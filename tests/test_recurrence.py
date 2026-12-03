@@ -57,3 +57,23 @@ def test_split_preserves_until_and_partitions_exdates():
     assert "EXDATE:20261215T150000Z" in head
     assert "EXDATE:20270112T150000Z" in tail
     assert "UNTIL=20270202T000000Z" in tail[0]
+
+
+def test_truncate_at_first_occurrence_returns_none():
+    start = datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc)
+    head = truncate(
+        ["RRULE:FREQ=WEEKLY;BYDAY=TU"],
+        start,
+        False,
+        master_start=start,
+    )
+    assert head is None
+
+
+def test_until_uses_utc_datetime_for_timed_rules():
+    spec = RecurrenceSpec("WEEKLY", end_type="until", until="2027-01-31")
+    timed = spec_to_rrule(spec, date(2026, 12, 2), all_day=False)
+    assert "UNTIL=20270131T235959Z" in timed
+    all_day = spec_to_rrule(spec, date(2026, 12, 2))
+    assert "UNTIL=20270131" in all_day
+    assert "T235959Z" not in all_day

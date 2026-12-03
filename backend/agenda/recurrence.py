@@ -52,8 +52,16 @@ class RecurrenceSpec:
     count: int | None = None
 
 
-def spec_to_rrule(spec: RecurrenceSpec, start: date) -> str | None:
-    """Return the RRULE body for ``spec`` anchored at ``start``, or None."""
+def spec_to_rrule(
+    spec: RecurrenceSpec,
+    start: date,
+    all_day: bool = True,
+) -> str | None:
+    """Return the RRULE body for ``spec`` anchored at ``start``, or None.
+
+    Timed events get a UTC DATE-TIME ``UNTIL`` (``YYYYMMDDT235959Z``) so the
+    end date is inclusive; all-day events keep the date-only form.
+    """
     frequency = spec.frequency.upper()
     if frequency == "NONE":
         return None
@@ -77,7 +85,8 @@ def spec_to_rrule(spec: RecurrenceSpec, start: date) -> str | None:
     if spec.end_type == "count" and spec.count is not None:
         parts.append(f"COUNT={spec.count}")
     elif spec.end_type == "until" and spec.until:
-        parts.append("UNTIL=" + _iso_to_compact_date(spec.until))
+        compact = _iso_to_compact_date(spec.until)
+        parts.append("UNTIL=" + (compact if all_day else f"{compact}T235959Z"))
 
     return ";".join(parts)
 
@@ -176,16 +185,21 @@ def truncate(
     recurrence: list[str],
     before: datetime | date,
     all_day: bool,
+    master_start: datetime | date | None = None,
 ) -> list[str] | None:
     """Return the part of a recurrence that ends just before ``before``.
 
-    Returns ``None`` when the rule has no occurrences left to keep.  Google's
-    recurrence arrays carry no DTSTART, so an exhausted ``COUNT`` (zero or
-    negative) is the only empty series this helper can identify without a
-    master start.
+    When ``master_start`` is supplied, it is the series' first occurrence; if
+    ``before`` is at or before it, there is nothing to keep and ``None`` is
+    returned.  Without ``master_start`` (the legacy three-argument call) the
+    first occurrence cannot be located because Google's recurrence arrays carry
+    no DTSTART, so an exhausted ``COUNT`` is the only empty series detectable.
     """
     body = rrule_from_recurrence(recurrence)
     if body is None:
+        return None
+
+    if master_start is not None and _compare_key(before) <= _compare_key(master_start):
         return None
 
     parts = _rrule_parts(body)
