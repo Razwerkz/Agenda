@@ -12,6 +12,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import __version__
+from .grid import month_grid_range
+from .moon import phase_map
 from .storage import CacheStore, CredentialStore
 
 logger = logging.getLogger("agenda.server")
@@ -34,6 +36,11 @@ class AgendaApp:
     def get_state(self) -> dict[str, Any]:
         with self._cache_lock:
             state = self.cache_store.load()
+        cached_range = state.get("range") or {}
+        if not cached_range.get("start") or not cached_range.get("end"):
+            start, end = month_grid_range(date.today())
+            state["range"] = {"start": start.isoformat(), "end": end.isoformat()}
+            state["moon_phases"] = phase_map(start, end)
         if self.calendar_service is None:
             state["auth"] = {"authenticated": False, "account": None}
         else:

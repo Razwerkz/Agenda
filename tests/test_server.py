@@ -1,6 +1,8 @@
 import http.client
 import json
 import threading
+from datetime import date
+from agenda.grid import month_grid_range
 from agenda.server import AgendaApp, make_server
 from agenda.storage import CacheStore, CredentialStore
 
@@ -29,6 +31,19 @@ def test_health_and_default_state(tmp_path):
         assert status == 200
         assert body["events"] == []
         assert body["auth"]["authenticated"] is False
+    finally:
+        server.shutdown(); thread.join()
+
+
+def test_state_without_cached_range_uses_current_month_grid(tmp_path):
+    app = AgendaApp(CredentialStore("test"), CacheStore(tmp_path / "cache.json"), None)
+    server, thread = _start(app)
+    try:
+        status, body = _get(server, "/api/state")
+        assert status == 200
+        expected_start, _ = month_grid_range(date.today())
+        assert body["range"]["start"] == expected_start.isoformat()
+        assert len(body["moon_phases"]) in (35, 42)
     finally:
         server.shutdown(); thread.join()
 
