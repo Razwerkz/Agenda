@@ -189,7 +189,7 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             return
         event = dict(event)
         scope = payload.get("scope", event.get("scope", "single"))
-        if scope not in _EVENT_SCOPES:
+        if not isinstance(scope, str) or scope not in _EVENT_SCOPES:
             self._send_json(
                 400, {"error": "scope must be single, following, or all"}
             )
@@ -222,7 +222,7 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             query = parse_qs(urlsplit(self.path).query)
             values = query.get("scope") or []
             scope = values[0] if values else "single"
-        if scope not in _EVENT_SCOPES:
+        if not isinstance(scope, str) or scope not in _EVENT_SCOPES:
             self._send_json(
                 400, {"error": "scope must be single, following, or all"}
             )

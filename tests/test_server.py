@@ -395,6 +395,55 @@ def test_event_routes_reject_unknown_paths_and_invalid_scope(tmp_path):
     assert fake_service.delete_calls == []
 
 
+def test_event_routes_reject_non_string_scope(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _patch(
+            server,
+            "/api/events/primary/evt",
+            {"event": _timed_event(), "scope": ["all"]},
+        )
+        assert status == 400 and "error" in body
+
+        status, body = _delete(
+            server, "/api/events/primary/evt", {"scope": {"name": "all"}}
+        )
+        assert status == 400 and "error" in body
+    finally:
+        server.shutdown(); thread.join()
+
+    assert fake_service.update_calls == []
+    assert fake_service.delete_calls == []
+
+
+def test_event_mutation_value_error_returns_400(tmp_path):
+    fake_service = FakeCalendarService(
+        state=_sync_state(),
+        mutation_error=ValueError("event dateTime is required"),
+    )
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _post(
+            server,
+            "/api/events",
+            {
+                "calendarId": "primary",
+                "event": {"summary": "Broken", "allDay": False},
+            },
+        )
+        assert status == 400
+        assert "dateTime" in body["error"]
+    finally:
+        server.shutdown(); thread.join()
+
+
 def test_patch_event_requires_event_object(tmp_path):
     fake_service = FakeCalendarService(state=_sync_state())
     app = AgendaApp(

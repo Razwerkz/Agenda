@@ -312,19 +312,22 @@ class CalendarService:
         existing = service.events().get(
             calendarId=calendar_id, eventId=event_id
         ).execute()
+        # Validate and build the body before mutating anything, so a bad
+        # payload never leaves a half-applied move behind.
+        body = _event_body(payload, existing=existing)
         target_calendar_id = payload.get("targetCalendarId")
         if (
             target_calendar_id
             and target_calendar_id != calendar_id
             and not _is_recurring_event(existing)
         ):
-            service.events().move(
+            moved = service.events().move(
                 calendarId=calendar_id,
                 eventId=event_id,
                 destination=target_calendar_id,
-            ).execute()
+            ).execute() or {}
             calendar_id = str(target_calendar_id)
-        body = _event_body(payload, existing=existing)
+            event_id = str(moved.get("id") or event_id)
         return service.events().patch(
             calendarId=calendar_id, eventId=event_id, body=body
         ).execute()
@@ -421,7 +424,7 @@ def _payload_timed(raw: Any) -> dict[str, str]:
                 value = parsed.astimezone().isoformat()
             result["dateTime"] = value
     else:
-        result["dateTime"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        raise ValueError("event dateTime is required")
     if raw.get("timeZone"):
         result["timeZone"] = str(raw["timeZone"])
     return result

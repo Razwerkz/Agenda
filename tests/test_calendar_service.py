@@ -1,5 +1,7 @@
 from datetime import date, datetime, time, timedelta
 
+import pytest
+
 from agenda.calendar_service import (
     CalendarService,
     normalize_calendar,
@@ -67,7 +69,7 @@ class FakeEvents:
 
     def move(self, **kwargs):
         self.move_calls.append(dict(kwargs))
-        return FakeRequest({})
+        return FakeRequest({"id": "moved-id"})
 
 
 class FakeService:
@@ -512,6 +514,67 @@ def test_update_moves_non_recurring_event_to_target_calendar():
         }
     ]
     assert events.patch_calls[0]["calendarId"] == "work@example.com"
+    assert events.patch_calls[0]["eventId"] == "moved-id"
+
+
+def test_update_builds_body_before_moving():
+    existing = {
+        "id": "evt",
+        "start": {"date": "2026-12-02"},
+        "end": {"date": "2026-12-03"},
+    }
+    events = FakeEvents({}, masters={("primary", "evt"): existing})
+    service = _mutation_service(events)
+
+    with pytest.raises(ValueError, match="dateTime"):
+        service.update_event(
+            "primary",
+            "evt",
+            _event_payload(
+                allDay=False,
+                start={"date": "2026-12-02"},
+                end={"date": "2026-12-03"},
+                targetCalendarId="work@example.com",
+            ),
+        )
+
+    assert events.move_calls == []
+    assert events.patch_calls == []
+
+
+def test_create_timed_event_requires_datetime():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    with pytest.raises(ValueError, match="dateTime"):
+        service.create_event(
+            "primary",
+            _event_payload(
+                allDay=False,
+                start={"date": "2026-12-02"},
+                end={"date": "2026-12-03"},
+            ),
+        )
+
+    assert events.insert_calls == []
+
+
+def test_create_timed_event_adds_local_offset_when_missing():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    service.create_event(
+        "primary",
+        _event_payload(
+            allDay=False,
+            start={"dateTime": "2026-12-02T10:30:00"},
+            end={"dateTime": "2026-12-02T11:30:00"},
+        ),
+    )
+
+    start = events.insert_calls[0]["body"]["start"]["dateTime"]
+    assert start.startswith("2026-12-02T10:30:00")
+    assert datetime.fromisoformat(start).tzinfo is not None
 
 
 def test_delete_non_recurring_deletes_event():
