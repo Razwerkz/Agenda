@@ -368,6 +368,39 @@ def test_delete_event_scope_from_query_and_body(tmp_path):
     ]
 
 
+def test_patch_and_delete_pass_scope_and_target_calendar(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _patch(
+            server,
+            "/api/events/primary/evt_1",
+            {
+                "event": _timed_event("Moved lunch"),
+                "scope": "all",
+                "targetCalendarId": "work@example.com",
+            },
+        )
+        assert status == 200 and body == {"ok": True}
+
+        status, body = _delete(
+            server, "/api/events/primary/evt_1", {"scope": "following"}
+        )
+        assert status == 200 and body == {"ok": True}
+    finally:
+        server.shutdown(); thread.join()
+
+    assert len(fake_service.update_calls) == 1
+    calendar_id, event_id, payload = fake_service.update_calls[0]
+    assert (calendar_id, event_id) == ("primary", "evt_1")
+    assert payload["scope"] == "all"
+    assert payload["targetCalendarId"] == "work@example.com"
+    assert fake_service.delete_calls == [("primary", "evt_1", "following")]
+
+
 def test_event_routes_reject_unknown_paths_and_invalid_scope(tmp_path):
     fake_service = FakeCalendarService(state=_sync_state())
     app = AgendaApp(

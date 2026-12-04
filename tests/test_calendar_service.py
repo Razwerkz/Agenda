@@ -586,6 +586,376 @@ def test_delete_non_recurring_deletes_event():
     assert events.delete_calls == [{"calendarId": "primary", "eventId": "evt"}]
 
 
+def _scope_master(recurrence=None):
+    return {
+        "id": "master",
+        "summary": "Standup",
+        "description": "Daily sync",
+        "location": "Room 1",
+        "start": {
+            "dateTime": "2026-11-30T09:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-11-30T09:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "recurrence": recurrence
+        or ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T235959Z"],
+    }
+
+
+def _scope_instance(start="2026-12-14T09:00:00-05:00", end="2026-12-14T09:30:00-05:00"):
+    return {
+        "id": "instance",
+        "recurringEventId": "master",
+        "summary": "Standup",
+        "start": {"dateTime": start, "timeZone": "America/New_York"},
+        "end": {"dateTime": end, "timeZone": "America/New_York"},
+        "originalStartTime": {
+            "dateTime": start,
+            "timeZone": "America/New_York",
+        },
+    }
+
+
+def _scope_events(instance=None, include_master=True):
+    instance = instance or _scope_instance()
+    masters = {("primary", "instance"): instance}
+    if include_master:
+        masters[("primary", "master")] = _scope_master()
+    return FakeEvents({}, masters=masters)
+
+
+def _scope_payload(**overrides):
+    payload = {
+        "summary": "Standup",
+        "calendarId": "primary",
+        "allDay": False,
+        "start": {
+            "dateTime": "2026-12-14T10:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-12-14T11:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "location": "Room 1",
+        "description": "Daily sync",
+        "recurrence_mode": "preserve",
+        "recurrence_spec": {"frequency": "NONE"},
+        "targetCalendarId": None,
+        "scope": "single",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_update_all_patches_master_and_keeps_series_anchor():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event("primary", "instance", _scope_payload(scope="all"))
+
+    assert len(events.patch_calls) == 1
+    call = events.patch_calls[0]
+    assert call["calendarId"] == "primary"
+    assert call["eventId"] == "master"
+    assert call["body"]["start"] == {
+        "dateTime": "2026-11-30T10:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+    assert call["body"]["end"] == {
+        "dateTime": "2026-11-30T11:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+    assert call["body"]["recurrence"] == [
+        "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T235959Z"
+    ]
+    assert events.insert_calls == []
+    assert events.move_calls == []
+
+
+def test_update_single_patches_instance():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "instance", _scope_payload(summary="Updated standup")
+    )
+
+    assert len(events.patch_calls) == 1
+    call = events.patch_calls[0]
+    assert call["calendarId"] == "primary"
+    assert call["eventId"] == "instance"
+    assert call["body"]["summary"] == "Updated standup"
+    assert events.insert_calls == []
+    assert events.move_calls == []
+
+
+def test_update_following_truncates_master_and_inserts_tail():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "instance", _scope_payload(scope="following")
+    )
+
+    assert len(events.patch_calls) == 1
+    master_patch = events.patch_calls[0]
+    assert master_patch["eventId"] == "master"
+    assert master_patch["body"]["recurrence"][0].startswith("RRULE:FREQ=WEEKLY")
+    assert "UNTIL=20261214T135959Z" in master_patch["body"]["recurrence"][0]
+
+    assert len(events.insert_calls) == 1
+    tail = events.insert_calls[0]
+    assert tail["calendarId"] == "primary"
+    assert tail["body"]["start"] == {
+        "dateTime": "2026-12-14T10:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+    assert tail["body"]["end"] == {
+        "dateTime": "2026-12-14T11:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+    assert tail["body"]["recurrence"] == [
+        "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T235959Z"
+    ]
+    assert events.delete_calls == []
+
+
+def test_update_following_first_instance_is_all_events():
+    first = _scope_instance("2026-11-30T09:00:00-05:00", "2026-11-30T09:30:00-05:00")
+    events = _scope_events(first)
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary",
+        "instance",
+        _scope_payload(
+            scope="following",
+            start={
+                "dateTime": "2026-11-30T10:30:00-05:00",
+                "timeZone": "America/New_York",
+            },
+            end={
+                "dateTime": "2026-11-30T11:30:00-05:00",
+                "timeZone": "America/New_York",
+            },
+        ),
+    )
+
+    assert len(events.patch_calls) == 1
+    assert events.patch_calls[0]["eventId"] == "master"
+    assert events.insert_calls == []
+
+
+def test_delete_single_deletes_instance():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.delete_event("primary", "instance", "single")
+
+    assert events.delete_calls == [
+        {"calendarId": "primary", "eventId": "instance"}
+    ]
+    assert events.patch_calls == []
+
+
+def test_delete_following_truncates_master():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.delete_event("primary", "instance", "following")
+
+    assert len(events.patch_calls) == 1
+    call = events.patch_calls[0]
+    assert call["eventId"] == "master"
+    assert "UNTIL=20261214T135959Z" in call["body"]["recurrence"][0]
+    assert events.delete_calls == []
+
+
+def test_delete_following_first_instance_deletes_master():
+    first = _scope_instance("2026-11-30T09:00:00-05:00", "2026-11-30T09:30:00-05:00")
+    events = _scope_events(first)
+    service = _mutation_service(events)
+
+    service.delete_event("primary", "instance", "following")
+
+    assert events.delete_calls == [
+        {"calendarId": "primary", "eventId": "master"}
+    ]
+    assert events.patch_calls == []
+
+
+def test_changing_recurrence_on_single_adds_exdate_and_creates_detached_series():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary",
+        "instance",
+        _scope_payload(
+            recurrence_mode="replace",
+            recurrence_spec={
+                "frequency": "DAILY",
+                "interval": 1,
+                "weekdays": [],
+                "end_type": "never",
+                "until": None,
+                "count": None,
+            },
+        ),
+    )
+
+    assert len(events.patch_calls) == 1
+    master_patch = events.patch_calls[0]
+    assert master_patch["eventId"] == "master"
+    assert master_patch["body"]["recurrence"] == [
+        "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T235959Z",
+        "EXDATE:20261214T140000Z",
+    ]
+
+    assert len(events.insert_calls) == 1
+    inserted = events.insert_calls[0]
+    assert inserted["calendarId"] == "primary"
+    assert inserted["body"]["recurrence"] == ["RRULE:FREQ=DAILY"]
+
+
+def test_moving_all_events_uses_move():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary",
+        "instance",
+        _scope_payload(scope="all", targetCalendarId="work@example.com"),
+    )
+
+    assert len(events.patch_calls) == 1
+    assert events.patch_calls[0]["eventId"] == "master"
+    assert events.move_calls == [
+        {
+            "calendarId": "primary",
+            "eventId": "master",
+            "destination": "work@example.com",
+        }
+    ]
+    assert events.insert_calls == []
+
+
+def test_moving_single_event_creates_in_target_and_adds_exdate():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "instance", _scope_payload(targetCalendarId="work@example.com")
+    )
+
+    assert len(events.patch_calls) == 1
+    master_patch = events.patch_calls[0]
+    assert master_patch["eventId"] == "master"
+    assert "EXDATE:20261214T140000Z" in master_patch["body"]["recurrence"]
+
+    assert len(events.insert_calls) == 1
+    inserted = events.insert_calls[0]
+    assert inserted["calendarId"] == "work@example.com"
+    assert "recurrence" not in inserted["body"]
+    assert events.move_calls == []
+
+
+def test_update_following_reanchors_weekly_rule_when_date_changes():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary",
+        "instance",
+        _scope_payload(
+            scope="following",
+            start={
+                "dateTime": "2026-12-15T10:30:00-05:00",
+                "timeZone": "America/New_York",
+            },
+            end={
+                "dateTime": "2026-12-15T11:30:00-05:00",
+                "timeZone": "America/New_York",
+            },
+        ),
+    )
+
+    assert events.patch_calls[0]["body"]["recurrence"] == [
+        "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261214T135959Z"
+    ]
+    assert events.insert_calls[0]["body"]["recurrence"] == [
+        "RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261231T235959Z"
+    ]
+
+
+def test_update_all_all_day_keeps_master_date_and_inclusive_duration():
+    master = {
+        "id": "all-day-master",
+        "summary": "Holiday",
+        "start": {"date": "2026-11-30"},
+        "end": {"date": "2026-12-01"},
+        "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231"],
+    }
+    instance = {
+        "id": "all-day-instance",
+        "recurringEventId": "all-day-master",
+        "summary": "Holiday",
+        "start": {"date": "2026-12-14"},
+        "end": {"date": "2026-12-15"},
+    }
+    events = FakeEvents(
+        {},
+        masters={
+            ("primary", "all-day-instance"): instance,
+            ("primary", "all-day-master"): master,
+        },
+    )
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary",
+        "all-day-instance",
+        _scope_payload(
+            scope="all",
+            allDay=True,
+            start={"date": "2026-12-15"},
+            end={"date": "2026-12-16"},
+        ),
+    )
+
+    body = events.patch_calls[0]["body"]
+    assert body["start"] == {"date": "2026-11-30"}
+    assert body["end"] == {"date": "2026-12-02"}
+    assert body["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231"]
+
+
+def test_delete_all_deletes_master():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    service.delete_event("primary", "instance", "all")
+
+    assert events.delete_calls == [
+        {"calendarId": "primary", "eventId": "master"}
+    ]
+    assert events.patch_calls == []
+
+
+def test_update_recurring_raises_when_master_unreadable():
+    events = _scope_events(include_master=False)
+    service = _mutation_service(events)
+
+    with pytest.raises(KeyError):
+        service.update_event("primary", "instance", _scope_payload(scope="all"))
+
+    assert events.patch_calls == []
+    assert events.insert_calls == []
+
+
 def test_fetch_state_survives_a_missing_recurring_master():
     instance = {
         "id": "instance-1",

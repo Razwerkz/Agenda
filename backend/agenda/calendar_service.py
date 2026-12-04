@@ -18,10 +18,14 @@ from .grid import month_grid_range
 from .moon import phase_map
 from .recurrence import (
     RecurrenceSpec,
+    add_exdate,
+    is_first_occurrence,
     rrule_from_recurrence,
     spec_from_rrule,
     spec_to_rrule,
+    split,
     summarize,
+    truncate,
 )
 from .storage import CredentialStore, save_client_config
 
@@ -68,7 +72,7 @@ def normalize_event(
         recurrence = [str(line) for line in (master.get("recurrence") or [])]
 
     rrule = rrule_from_recurrence(recurrence)
-    start_date = _event_start_date(start_raw)
+    start_date = _event_start_date_from_start(start_raw)
 
     return {
         "id": str(raw.get("id") or ""),
@@ -234,7 +238,7 @@ class CalendarService:
                 if recurring_id:
                     key = (calendar_id, str(recurring_id))
                     if key not in masters:
-                        masters[key] = self._fetch_master(service, key)
+                        masters[key] = self._fetch_master_or_none(service, key)
                     master = masters[key]
                 event = normalize_event(raw, calendar, master)
                 if recurring_id and master is None:
@@ -279,7 +283,7 @@ class CalendarService:
                 break
             seen_tokens.add(page_token)
 
-    def _fetch_master(
+    def _fetch_master_or_none(
         self, service: Any, key: tuple[str, str]
     ) -> dict[str, Any] | None:
         """Fetch one recurring master, returning None if it cannot be read."""
@@ -307,20 +311,62 @@ class CalendarService:
     def update_event(
         self, calendar_id: str, event_id: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        """Patch a non-recurring event, moving it first when requested."""
-        service = self._get_service()
-        existing = service.events().get(
+        """Apply an edit using Google Calendar's recurring scope semantics."""
+        scope = _normalized_scope(payload.get("scope"))
+        existing = self._fetch_event(calendar_id, event_id)
+        if not _is_recurring_event(existing):
+            return self._update_non_recurring(
+                calendar_id, event_id, existing, payload
+            )
+        if scope == "single":
+            return self._update_single(calendar_id, event_id, existing, payload)
+        if scope == "all":
+            return self._update_all(calendar_id, existing, payload)
+        return self._update_following(calendar_id, event_id, existing, payload)
+
+    def delete_event(
+        self, calendar_id: str, event_id: str, scope: str = "single"
+    ) -> None:
+        """Delete an event using Google Calendar's recurring scope semantics."""
+        scope = _normalized_scope(scope)
+        if scope == "single":
+            return self._delete_single(calendar_id, event_id)
+        event = self._fetch_event(calendar_id, event_id)
+        if not _is_recurring_event(event):
+            return self._delete_single(calendar_id, event_id)
+        if scope == "all":
+            return self._delete_all(calendar_id, event)
+        return self._delete_following(calendar_id, event)
+
+    def _fetch_event(self, calendar_id: str, event_id: str) -> dict[str, Any]:
+        """Fetch one event, letting errors propagate to the caller."""
+        return self._get_service().events().get(
             calendarId=calendar_id, eventId=event_id
         ).execute()
+
+    def _fetch_master(
+        self, calendar_id: str, event: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Fetch the master for an instance; an unreadable master raises."""
+        recurring_id = (event or {}).get("recurringEventId")
+        if not recurring_id:
+            return event or {}
+        return self._fetch_event(calendar_id, str(recurring_id))
+
+    def _update_non_recurring(
+        self,
+        calendar_id: str,
+        event_id: str,
+        existing: dict[str, Any],
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Patch a plain event, moving it first when requested."""
+        service = self._get_service()
         # Validate and build the body before mutating anything, so a bad
         # payload never leaves a half-applied move behind.
         body = _event_body(payload, existing=existing)
         target_calendar_id = payload.get("targetCalendarId")
-        if (
-            target_calendar_id
-            and target_calendar_id != calendar_id
-            and not _is_recurring_event(existing)
-        ):
+        if target_calendar_id and target_calendar_id != calendar_id:
             moved = service.events().move(
                 calendarId=calendar_id,
                 eventId=event_id,
@@ -332,15 +378,219 @@ class CalendarService:
             calendarId=calendar_id, eventId=event_id, body=body
         ).execute()
 
-    def delete_event(
-        self, calendar_id: str, event_id: str, scope: str = "single"
-    ) -> None:
-        """Delete a non-recurring event."""
-        # Task 7 routes recurring scopes; non-recurring events ignore the scope.
-        del scope
+    def _update_single(
+        self,
+        calendar_id: str,
+        event_id: str,
+        event: dict[str, Any],
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Patch one instance, detaching it when its rule or calendar changes."""
+        mode = _recurrence_mode(payload)
+        target_calendar_id = payload.get("targetCalendarId")
+        calendar_changed = bool(
+            target_calendar_id and target_calendar_id != calendar_id
+        )
+        recurrence_changed = (
+            "recurrence_mode" in payload and mode in ("none", "replace")
+        )
+        if calendar_changed or recurrence_changed:
+            return self._detach_occurrence(calendar_id, event, payload)
+        body = _event_body(payload, existing=event)
+        return self._get_service().events().patch(
+            calendarId=calendar_id, eventId=event_id, body=body
+        ).execute()
+
+    def _update_all(
+        self,
+        calendar_id: str,
+        event: dict[str, Any],
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Patch the master, keeping its start date and applying the new time."""
         service = self._get_service()
-        service.events().delete(
+        master = self._fetch_master(calendar_id, event)
+        master_id = str(event.get("recurringEventId") or event.get("id") or "")
+        master_date = _event_start_date(master)
+        shifted = _payload_on_date(payload, master_date)
+        body = _event_body(shifted, existing=master)
+        if "recurrence_mode" not in payload:
+            recurrence = master.get("recurrence") or []
+            if recurrence:
+                body["recurrence"] = list(recurrence)
+        elif _recurrence_mode(payload) == "none":
+            body["recurrence"] = []
+
+        result = service.events().patch(
+            calendarId=calendar_id, eventId=master_id, body=body
+        ).execute() or {}
+        target_calendar_id = payload.get("targetCalendarId")
+        if target_calendar_id and target_calendar_id != calendar_id:
+            result = self._move_master(
+                calendar_id, master_id, str(target_calendar_id)
+            )
+        return result
+
+    def _update_following(
+        self,
+        calendar_id: str,
+        event_id: str,
+        event: dict[str, Any],
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Truncate the master at the occurrence and insert a new tail."""
+        service = self._get_service()
+        master = self._fetch_master(calendar_id, event)
+        all_day = _event_all_day(master)
+        master_start = (
+            _event_start_date(master) if all_day else _event_start_dt(master)
+        )
+        occurrence_start = (
+            _event_start_date(event) if all_day else _event_start_dt(event)
+        )
+        if is_first_occurrence(master_start, occurrence_start):
+            return self._update_all(calendar_id, event, payload)
+
+        head, tail = split(
+            master.get("recurrence") or [],
+            master_start,
+            occurrence_start,
+            all_day,
+        )
+        if head is None:
+            return self._update_all(calendar_id, event, payload)
+
+        master_id = str(event.get("recurringEventId") or event.get("id") or "")
+        service.events().patch(
+            calendarId=calendar_id,
+            eventId=master_id,
+            body={"recurrence": head},
+        ).execute()
+
+        mode = _recurrence_mode(payload) if "recurrence_mode" in payload else "preserve"
+        if mode == "replace":
+            body = _event_body(payload, existing=None)
+        else:
+            body = _event_body(
+                {**payload, "recurrence_mode": "none"}, existing=None
+            )
+            if mode == "preserve" and tail:
+                new_date = _payload_date(payload.get("start"))
+                occurrence_date = (
+                    occurrence_start.date()
+                    if isinstance(occurrence_start, datetime)
+                    else occurrence_start
+                )
+                if new_date != occurrence_date:
+                    body["recurrence"] = _reanchor_recurrence(tail, new_date)
+                else:
+                    body["recurrence"] = list(tail)
+        body = _with_master_fallbacks(body, payload, master)
+
+        target_calendar_id = payload.get("targetCalendarId")
+        destination = (
+            str(target_calendar_id)
+            if target_calendar_id and target_calendar_id != calendar_id
+            else calendar_id
+        )
+        return service.events().insert(
+            calendarId=destination, body=body
+        ).execute()
+
+    def _detach_occurrence(
+        self,
+        calendar_id: str,
+        event: dict[str, Any],
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Exclude an occurrence from its master and insert the edited event."""
+        service = self._get_service()
+        master = self._fetch_master(calendar_id, event)
+        master_id = str(event.get("recurringEventId") or event.get("id") or "")
+        all_day = _event_all_day(event)
+        occurrence_start = (
+            _event_start_date(event) if all_day else _event_start_dt(event)
+        )
+        recurrence = add_exdate(
+            master.get("recurrence") or [], occurrence_start, all_day
+        )
+        service.events().patch(
+            calendarId=calendar_id,
+            eventId=master_id,
+            body={"recurrence": recurrence},
+        ).execute()
+
+        mode = _recurrence_mode(payload)
+        if mode == "replace":
+            body = _event_body(payload, existing=None)
+        else:
+            # Preserved recurrence becomes a standalone event once detached.
+            body = _event_body(
+                {**payload, "recurrence_mode": "none"}, existing=None
+            )
+        body = _with_master_fallbacks(body, payload, master)
+
+        target_calendar_id = payload.get("targetCalendarId")
+        destination = (
+            str(target_calendar_id)
+            if target_calendar_id and target_calendar_id != calendar_id
+            else calendar_id
+        )
+        return service.events().insert(
+            calendarId=destination, body=body
+        ).execute()
+
+    def _move_master(
+        self, calendar_id: str, event_id: str, target_calendar_id: str
+    ) -> dict[str, Any]:
+        """Move a master and return the moved response."""
+        moved = self._get_service().events().move(
+            calendarId=calendar_id,
+            eventId=event_id,
+            destination=target_calendar_id,
+        ).execute() or {}
+        moved = dict(moved)
+        moved["id"] = str(moved.get("id") or event_id)
+        return moved
+
+    def _delete_single(self, calendar_id: str, event_id: str) -> None:
+        self._get_service().events().delete(
             calendarId=calendar_id, eventId=event_id
+        ).execute()
+
+    def _delete_all(
+        self, calendar_id: str, event: dict[str, Any]
+    ) -> None:
+        master_id = str(event.get("recurringEventId") or event.get("id") or "")
+        self._delete_single(calendar_id, master_id)
+
+    def _delete_following(
+        self, calendar_id: str, event: dict[str, Any]
+    ) -> None:
+        master = self._fetch_master(calendar_id, event)
+        all_day = _event_all_day(master)
+        master_start = (
+            _event_start_date(master) if all_day else _event_start_dt(master)
+        )
+        occurrence_start = (
+            _event_start_date(event) if all_day else _event_start_dt(event)
+        )
+        master_id = str(event.get("recurringEventId") or event.get("id") or "")
+        if is_first_occurrence(master_start, occurrence_start):
+            return self._delete_single(calendar_id, master_id)
+
+        truncated = truncate(
+            master.get("recurrence") or [],
+            occurrence_start,
+            all_day,
+            master_start=master_start,
+        )
+        if truncated is None:
+            return self._delete_single(calendar_id, master_id)
+        self._get_service().events().patch(
+            calendarId=calendar_id,
+            eventId=master_id,
+            body={"recurrence": truncated},
         ).execute()
 
 
@@ -448,11 +698,156 @@ def _is_recurring_event(raw: dict[str, Any] | None) -> bool:
     return bool(raw.get("recurrence")) or bool(raw.get("recurringEventId"))
 
 
+def _normalized_scope(scope: Any) -> str:
+    value = str(scope or "single").lower()
+    if value not in {"single", "following", "all"}:
+        raise ValueError("scope must be single, following, or all")
+    return value
+
+
+def _recurrence_mode(payload: dict[str, Any]) -> str:
+    return str(payload.get("recurrence_mode") or "none").lower()
+
+
+def _event_all_day(event: dict[str, Any] | None) -> bool:
+    start = (event or {}).get("start")
+    return isinstance(start, dict) and "date" in start
+
+
+def _event_start_date(event: dict[str, Any]) -> date:
+    return _event_start_date_from_start((event or {}).get("start") or {})
+
+
+def _event_start_dt(event: dict[str, Any]) -> datetime:
+    start = (event or {}).get("start") or {}
+    date_time = start.get("dateTime")
+    if date_time:
+        value = str(date_time)
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"invalid event dateTime: {value}") from exc
+        if parsed.tzinfo is None:
+            parsed = parsed.astimezone()
+        return parsed
+    return datetime.combine(_event_start_date(event), time.min)
+
+
+def _payload_start_dt(raw: Any) -> datetime:
+    if not isinstance(raw, dict) or not raw.get("dateTime"):
+        raise ValueError("event dateTime is required")
+    value = str(raw["dateTime"])
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"invalid event dateTime: {value}") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.astimezone()
+    return parsed
+
+
+def _timed_value(value: datetime, raw: Any) -> dict[str, str]:
+    result = {"dateTime": value.isoformat()}
+    time_zone = raw.get("timeZone") if isinstance(raw, dict) else None
+    if time_zone:
+        result["timeZone"] = str(time_zone)
+    return result
+
+
+def _payload_on_date(
+    payload: dict[str, Any], target_date: date
+) -> dict[str, Any]:
+    """Shift a payload's start/end onto ``target_date``, keeping its duration."""
+    shifted = dict(payload)
+    if _payload_all_day(payload):
+        start_date = _payload_date(payload.get("start"))
+        end_date = _payload_date(payload.get("end") or payload.get("start"))
+        duration = max((end_date - start_date).days, 0)
+        shifted["start"] = {"date": target_date.isoformat()}
+        shifted["end"] = {
+            "date": (target_date + timedelta(days=duration)).isoformat()
+        }
+        return shifted
+
+    start = _payload_start_dt(payload.get("start"))
+    end = _payload_start_dt(payload.get("end") or payload.get("start"))
+    duration = end - start
+    new_start = start.replace(
+        year=target_date.year,
+        month=target_date.month,
+        day=target_date.day,
+    )
+    new_end = new_start + duration
+    shifted["start"] = _timed_value(new_start, payload.get("start"))
+    shifted["end"] = _timed_value(
+        new_end, payload.get("end") or payload.get("start")
+    )
+    return shifted
+
+
+def _with_master_fallbacks(
+    body: dict[str, Any],
+    payload: dict[str, Any],
+    master: dict[str, Any],
+) -> dict[str, Any]:
+    for key in ("summary", "location", "description"):
+        if key not in payload and master.get(key):
+            body[key] = str(master[key])
+    return body
+
+
+def _reanchor_recurrence(
+    recurrence: list[str], new_start: date
+) -> list[str]:
+    """Re-anchor weekly/monthly/yearly rules to ``new_start``'s date."""
+    result: list[str] = []
+    for line in recurrence:
+        if line.upper().startswith("RRULE:"):
+            body = line.split(":", 1)[1]
+            result.append("RRULE:" + _reanchor_rrule(body, new_start))
+        else:
+            result.append(line)
+    return result
+
+
+def _reanchor_rrule(body: str, new_start: date) -> str:
+    parts = [part for part in body.split(";") if part]
+    frequency = ""
+    for part in parts:
+        if part.upper().startswith("FREQ="):
+            frequency = part.split("=", 1)[1].upper()
+            break
+
+    if frequency == "WEEKLY":
+        weekday = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")[
+            new_start.weekday()
+        ]
+        _replace_rrule_part(parts, "BYDAY=", f"BYDAY={weekday}")
+    elif frequency == "MONTHLY":
+        _replace_rrule_part(
+            parts, "BYMONTHDAY=", f"BYMONTHDAY={new_start.day}"
+        )
+    elif frequency == "YEARLY":
+        _replace_rrule_part(parts, "BYMONTH=", f"BYMONTH={new_start.month}")
+        _replace_rrule_part(
+            parts, "BYMONTHDAY=", f"BYMONTHDAY={new_start.day}"
+        )
+    return ";".join(parts)
+
+
+def _replace_rrule_part(parts: list[str], prefix: str, value: str) -> None:
+    for index, part in enumerate(parts):
+        if part.upper().startswith(prefix):
+            parts[index] = value
+            return
+    parts.append(value)
+
+
 def _local_midnight(day: date) -> str:
     return datetime.combine(day, time.min).astimezone().isoformat()
 
 
-def _event_start_date(start_raw: dict[str, Any]) -> date:
+def _event_start_date_from_start(start_raw: dict[str, Any]) -> date:
     if not isinstance(start_raw, dict):
         return date.today()
     date_text = start_raw.get("date")
