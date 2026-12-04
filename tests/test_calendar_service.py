@@ -34,6 +34,10 @@ class FakeEvents:
         self.masters = masters or {}
         self.list_calls = []
         self.get_calls = []
+        self.insert_calls = []
+        self.patch_calls = []
+        self.delete_calls = []
+        self.move_calls = []
         self._page_index = {}
 
     def list(self, **kwargs):
@@ -48,6 +52,22 @@ class FakeEvents:
         self.get_calls.append(dict(kwargs))
         key = (kwargs["calendarId"], kwargs["eventId"])
         return FakeRequest(self.masters[key])
+
+    def insert(self, **kwargs):
+        self.insert_calls.append(dict(kwargs))
+        return FakeRequest({"id": "created"})
+
+    def patch(self, **kwargs):
+        self.patch_calls.append(dict(kwargs))
+        return FakeRequest({"id": kwargs["eventId"]})
+
+    def delete(self, **kwargs):
+        self.delete_calls.append(dict(kwargs))
+        return FakeRequest({})
+
+    def move(self, **kwargs):
+        self.move_calls.append(dict(kwargs))
+        return FakeRequest({})
 
 
 class FakeService:
@@ -306,6 +326,201 @@ def test_normalize_event_defaults_missing_strings_and_fields():
     assert event["recurrenceSpec"]["frequency"] == "NONE"
     assert event["recurrenceSummary"] == "Does not repeat"
     assert event["readOnly"] is False
+
+
+def _event_payload(**overrides):
+    payload = {
+        "summary": "Holiday Market",
+        "calendarId": "primary",
+        "start": {"date": "2026-12-02"},
+        "end": {"date": "2026-12-03"},
+        "allDay": True,
+        "location": "Town Square",
+        "description": "Annual market",
+        "recurrence_mode": "none",
+        "recurrence_spec": {"frequency": "NONE"},
+        "targetCalendarId": None,
+        "scope": "single",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _mutation_service(events):
+    fake_service = FakeService([], events=events)
+    return CalendarService(
+        FakeCredStore("{}"), service_builder=lambda: fake_service
+    )
+
+
+def test_create_all_day_event_uses_exclusive_end_date():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    service.create_event("primary", _event_payload())
+
+    assert len(events.insert_calls) == 1
+    call = events.insert_calls[0]
+    assert call["calendarId"] == "primary"
+    body = call["body"]
+    assert body["start"] == {"date": "2026-12-02"}
+    assert body["end"] == {"date": "2026-12-04"}
+    assert body["summary"] == "Holiday Market"
+    assert body["location"] == "Town Square"
+    assert body["description"] == "Annual market"
+    assert "recurrence" not in body
+
+
+def test_create_timed_event_preserves_local_offset():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    service.create_event(
+        "primary",
+        _event_payload(
+            allDay=False,
+            start={
+                "dateTime": "2026-12-02T10:30:00-05:00",
+                "timeZone": "America/New_York",
+            },
+            end={
+                "dateTime": "2026-12-02T11:30:00-05:00",
+                "timeZone": "America/New_York",
+            },
+        ),
+    )
+
+    body = events.insert_calls[0]["body"]
+    assert body["start"] == {
+        "dateTime": "2026-12-02T10:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+    assert body["end"] == {
+        "dateTime": "2026-12-02T11:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+
+
+def test_create_timed_event_omits_timezone_when_payload_lacks_it():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    service.create_event(
+        "primary",
+        _event_payload(
+            allDay=False,
+            start={"dateTime": "2026-12-02T10:30:00-05:00"},
+            end={"dateTime": "2026-12-02T11:30:00-05:00"},
+        ),
+    )
+
+    body = events.insert_calls[0]["body"]
+    assert body["start"] == {"dateTime": "2026-12-02T10:30:00-05:00"}
+    assert body["end"] == {"dateTime": "2026-12-02T11:30:00-05:00"}
+
+
+def test_create_timed_recurring_event_uses_utc_until():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    service.create_event(
+        "primary",
+        _event_payload(
+            allDay=False,
+            start={"dateTime": "2026-12-02T10:30:00-05:00"},
+            end={"dateTime": "2026-12-02T11:30:00-05:00"},
+            recurrence_mode="replace",
+            recurrence_spec={
+                "frequency": "WEEKLY",
+                "interval": 1,
+                "weekdays": ["WE"],
+                "end_type": "until",
+                "until": "2026-12-31",
+                "count": None,
+            },
+        ),
+    )
+
+    assert events.insert_calls[0]["body"]["recurrence"] == [
+        "RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261231T235959Z"
+    ]
+
+
+def test_update_non_recurring_patches_event():
+    existing = {
+        "id": "evt",
+        "summary": "Old title",
+        "start": {"date": "2026-12-02"},
+        "end": {"date": "2026-12-03"},
+    }
+    events = FakeEvents({}, masters={("primary", "evt"): existing})
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "evt", _event_payload(summary="Updated title")
+    )
+
+    assert events.get_calls == [{"calendarId": "primary", "eventId": "evt"}]
+    assert len(events.patch_calls) == 1
+    call = events.patch_calls[0]
+    assert call["calendarId"] == "primary"
+    assert call["eventId"] == "evt"
+    assert call["body"]["summary"] == "Updated title"
+    assert call["body"]["start"] == {"date": "2026-12-02"}
+    assert "recurrence" not in call["body"]
+    assert events.move_calls == []
+
+
+def test_update_preserves_existing_recurrence():
+    existing = {
+        "id": "evt",
+        "start": {"date": "2026-12-02"},
+        "end": {"date": "2026-12-03"},
+        "recurrence": [
+            "RRULE:FREQ=WEEKLY;BYDAY=WE",
+            "EXDATE;VALUE=DATE:20261216",
+        ],
+    }
+    events = FakeEvents({}, masters={("primary", "evt"): existing})
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "evt", _event_payload(recurrence_mode="preserve")
+    )
+
+    assert events.patch_calls[0]["body"]["recurrence"] == existing["recurrence"]
+
+
+def test_update_moves_non_recurring_event_to_target_calendar():
+    existing = {
+        "id": "evt",
+        "start": {"date": "2026-12-02"},
+        "end": {"date": "2026-12-03"},
+    }
+    events = FakeEvents({}, masters={("primary", "evt"): existing})
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "evt", _event_payload(targetCalendarId="work@example.com")
+    )
+
+    assert events.move_calls == [
+        {
+            "calendarId": "primary",
+            "eventId": "evt",
+            "destination": "work@example.com",
+        }
+    ]
+    assert events.patch_calls[0]["calendarId"] == "work@example.com"
+
+
+def test_delete_non_recurring_deletes_event():
+    events = FakeEvents({})
+    service = _mutation_service(events)
+
+    service.delete_event("primary", "evt")
+
+    assert events.delete_calls == [{"calendarId": "primary", "eventId": "evt"}]
 
 
 def test_fetch_state_survives_a_missing_recurring_master():

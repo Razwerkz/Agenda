@@ -16,7 +16,13 @@ from googleapiclient.discovery import build
 
 from .grid import month_grid_range
 from .moon import phase_map
-from .recurrence import rrule_from_recurrence, spec_from_rrule, summarize
+from .recurrence import (
+    RecurrenceSpec,
+    rrule_from_recurrence,
+    spec_from_rrule,
+    spec_to_rrule,
+    summarize,
+)
 from .storage import CredentialStore, save_client_config
 
 logger = logging.getLogger("agenda.calendar")
@@ -287,6 +293,156 @@ class CalendarService:
                 "Could not fetch recurring master %s in %s", event_id, calendar_id
             )
             return None
+
+    def create_event(
+        self, calendar_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Create an event from an editor payload."""
+        body = _event_body(payload)
+        service = self._get_service()
+        return service.events().insert(
+            calendarId=calendar_id, body=body
+        ).execute()
+
+    def update_event(
+        self, calendar_id: str, event_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Patch a non-recurring event, moving it first when requested."""
+        service = self._get_service()
+        existing = service.events().get(
+            calendarId=calendar_id, eventId=event_id
+        ).execute()
+        target_calendar_id = payload.get("targetCalendarId")
+        if (
+            target_calendar_id
+            and target_calendar_id != calendar_id
+            and not _is_recurring_event(existing)
+        ):
+            service.events().move(
+                calendarId=calendar_id,
+                eventId=event_id,
+                destination=target_calendar_id,
+            ).execute()
+            calendar_id = str(target_calendar_id)
+        body = _event_body(payload, existing=existing)
+        return service.events().patch(
+            calendarId=calendar_id, eventId=event_id, body=body
+        ).execute()
+
+    def delete_event(
+        self, calendar_id: str, event_id: str, scope: str = "single"
+    ) -> None:
+        """Delete a non-recurring event."""
+        # Task 7 routes recurring scopes; non-recurring events ignore the scope.
+        del scope
+        service = self._get_service()
+        service.events().delete(
+            calendarId=calendar_id, eventId=event_id
+        ).execute()
+
+
+def _event_body(
+    payload: dict[str, Any], existing: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Build a Google Calendar event body from an editor payload."""
+    all_day = _payload_all_day(payload)
+    start_date = _payload_date(payload.get("start"))
+    if all_day:
+        end_date = _payload_date(payload.get("end") or payload.get("start"))
+        if end_date < start_date:
+            end_date = start_date
+        body: dict[str, Any] = {
+            "start": {"date": start_date.isoformat()},
+            "end": {"date": (end_date + timedelta(days=1)).isoformat()},
+        }
+    else:
+        body = {
+            "start": _payload_timed(payload.get("start")),
+            "end": _payload_timed(payload.get("end")),
+        }
+
+    for key in ("summary", "location", "description"):
+        value = payload.get(key)
+        if value is not None:
+            body[key] = str(value)
+
+    mode = str(payload.get("recurrence_mode") or "none").lower()
+    if mode == "replace":
+        rrule = spec_to_rrule(
+            _payload_recurrence_spec(payload),
+            start_date,
+            all_day=all_day,
+        )
+        if rrule:
+            body["recurrence"] = [f"RRULE:{rrule}"]
+    elif mode == "preserve":
+        recurrence = (existing or {}).get("recurrence") or []
+        if recurrence:
+            body["recurrence"] = list(recurrence)
+
+    return body
+
+
+def _payload_all_day(payload: dict[str, Any]) -> bool:
+    value = payload.get("allDay")
+    if value is not None:
+        return bool(value)
+    start = payload.get("start")
+    return isinstance(start, dict) and "date" in start
+
+
+def _payload_date(raw: Any) -> date:
+    if isinstance(raw, dict):
+        text = raw.get("date") or raw.get("dateTime")
+    else:
+        text = raw
+    if not text:
+        raise ValueError("event date is required")
+    value = str(text)
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+    except ValueError as exc:
+        raise ValueError(f"invalid event date: {value}") from exc
+
+
+def _payload_timed(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        raise ValueError("event start and end must be objects")
+    result: dict[str, str] = {}
+    date_time = raw.get("dateTime")
+    if date_time:
+        value = str(date_time)
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            result["dateTime"] = value
+        else:
+            if parsed.tzinfo is None:
+                value = parsed.astimezone().isoformat()
+            result["dateTime"] = value
+    else:
+        result["dateTime"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    if raw.get("timeZone"):
+        result["timeZone"] = str(raw["timeZone"])
+    return result
+
+
+def _payload_recurrence_spec(payload: dict[str, Any]) -> RecurrenceSpec:
+    raw = payload.get("recurrence_spec") or {}
+    if not isinstance(raw, dict):
+        raise ValueError("recurrence_spec must be an object")
+    allowed = {"frequency", "interval", "weekdays", "end_type", "until", "count"}
+    data = {key: value for key, value in raw.items() if key in allowed}
+    data.setdefault("frequency", "NONE")
+    if data.get("weekdays") is not None:
+        data["weekdays"] = tuple(data["weekdays"])
+    return RecurrenceSpec(**data)
+
+
+def _is_recurring_event(raw: dict[str, Any] | None) -> bool:
+    if not raw:
+        return False
+    return bool(raw.get("recurrence")) or bool(raw.get("recurringEventId"))
 
 
 def _local_midnight(day: date) -> str:

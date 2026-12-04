@@ -5,11 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import threading
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
-from urllib.parse import urlsplit
+from typing import Any, Callable
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__
 from .grid import month_grid_range
@@ -17,6 +18,9 @@ from .moon import phase_map
 from .storage import CacheStore, CredentialStore
 
 logger = logging.getLogger("agenda.server")
+
+_EVENT_PATH = re.compile(r"^/api/events/([^/]+)/([^/]+)$")
+_EVENT_SCOPES = {"single", "following", "all"}
 
 
 class AgendaApp:
@@ -91,6 +95,24 @@ class _AgendaHandler(BaseHTTPRequestHandler):
                 500, {"error": "Internal server error", "detail": str(exc)}
             )
 
+    def do_PATCH(self) -> None:
+        try:
+            self._route_patch()
+        except Exception as exc:  # keep the JSON API well-formed on failures
+            logger.exception("Request failed: %s", exc)
+            self._send_json(
+                500, {"error": "Internal server error", "detail": str(exc)}
+            )
+
+    def do_DELETE(self) -> None:
+        try:
+            self._route_delete()
+        except Exception as exc:  # keep the JSON API well-formed on failures
+            logger.exception("Request failed: %s", exc)
+            self._send_json(
+                500, {"error": "Internal server error", "detail": str(exc)}
+            )
+
     def _route_get(self) -> None:
         path = urlsplit(self.path).path
         if path == "/api/health":
@@ -102,7 +124,12 @@ class _AgendaHandler(BaseHTTPRequestHandler):
 
     def _route_post(self) -> None:
         path = urlsplit(self.path).path
-        if path not in ("/api/sync", "/api/auth/login", "/api/auth/logout"):
+        if path not in (
+            "/api/sync",
+            "/api/auth/login",
+            "/api/auth/logout",
+            "/api/events",
+        ):
             self._send_json(404, {"error": "Not found"})
             return
         try:
@@ -111,7 +138,9 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": str(exc)})
             return
 
-        if path == "/api/sync":
+        if path == "/api/events":
+            self._handle_create_event(payload)
+        elif path == "/api/sync":
             try:
                 state = self.app.sync()
             except Exception as exc:
@@ -142,6 +171,98 @@ class _AgendaHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, {"authenticated": False})
 
+    def _route_patch(self) -> None:
+        event_path = _event_path(urlsplit(self.path).path)
+        if event_path is None:
+            self._send_json(404, {"error": "Not found"})
+            return
+        calendar_id, event_id = event_path
+        try:
+            payload = self._read_json_body()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+
+        event = payload.get("event")
+        if not isinstance(event, dict):
+            self._send_json(400, {"error": "event must be an object"})
+            return
+        event = dict(event)
+        scope = payload.get("scope", event.get("scope", "single"))
+        if scope not in _EVENT_SCOPES:
+            self._send_json(
+                400, {"error": "scope must be single, following, or all"}
+            )
+            return
+        event["scope"] = scope
+        if "targetCalendarId" in payload:
+            event["targetCalendarId"] = payload["targetCalendarId"]
+
+        self._run_mutation(
+            lambda: self.app.calendar_service.update_event(
+                calendar_id, event_id, event
+            ),
+            "Update failed",
+        )
+
+    def _route_delete(self) -> None:
+        event_path = _event_path(urlsplit(self.path).path)
+        if event_path is None:
+            self._send_json(404, {"error": "Not found"})
+            return
+        calendar_id, event_id = event_path
+        try:
+            payload = self._read_json_body()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+
+        scope = payload.get("scope")
+        if scope is None:
+            query = parse_qs(urlsplit(self.path).query)
+            values = query.get("scope") or []
+            scope = values[0] if values else "single"
+        if scope not in _EVENT_SCOPES:
+            self._send_json(
+                400, {"error": "scope must be single, following, or all"}
+            )
+            return
+
+        self._run_mutation(
+            lambda: self.app.calendar_service.delete_event(
+                calendar_id, event_id, scope
+            ),
+            "Delete failed",
+        )
+
+    def _handle_create_event(self, payload: dict[str, Any]) -> None:
+        calendar_id = payload.get("calendarId")
+        event = payload.get("event")
+        if not isinstance(calendar_id, str) or not calendar_id:
+            self._send_json(400, {"error": "calendarId is required"})
+            return
+        if not isinstance(event, dict):
+            self._send_json(400, {"error": "event must be an object"})
+            return
+        self._run_mutation(
+            lambda: self.app.calendar_service.create_event(
+                calendar_id, dict(event)
+            ),
+            "Create failed",
+        )
+
+    def _run_mutation(
+        self, operation: Callable[[], Any], fallback_error: str
+    ) -> None:
+        try:
+            operation()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc) or fallback_error})
+        except Exception as exc:
+            self._send_json(502, {"error": str(exc) or fallback_error})
+        else:
+            self._send_json(200, {"ok": True})
+
     def _read_json_body(self) -> dict[str, Any]:
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -171,6 +292,13 @@ class _AgendaHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         logger.debug("%s - %s", self.address_string(), format % args)
+
+
+def _event_path(path: str) -> tuple[str, str] | None:
+    match = _EVENT_PATH.match(path)
+    if match is None:
+        return None
+    return unquote(match.group(1)), unquote(match.group(2))
 
 
 def make_server(host: str, port: int, app: AgendaApp) -> ThreadingHTTPServer:

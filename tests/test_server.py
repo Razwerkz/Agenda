@@ -21,7 +21,7 @@ def _get(server, path):
     return response.status, json.loads(response.read())
 
 
-def _post(server, path, payload=None, raw=None):
+def _request(server, method, path, payload=None, raw=None):
     conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
     if raw is not None:
         body = raw
@@ -30,21 +30,43 @@ def _post(server, path, payload=None, raw=None):
     else:
         body = b""
     conn.request(
-        "POST", path, body=body, headers={"Content-Type": "application/json"}
+        method, path, body=body, headers={"Content-Type": "application/json"}
     )
     response = conn.getresponse()
     data = response.read()
     return response.status, json.loads(data) if data else None
 
 
+def _post(server, path, payload=None, raw=None):
+    return _request(server, "POST", path, payload=payload, raw=raw)
+
+
+def _patch(server, path, payload=None, raw=None):
+    return _request(server, "PATCH", path, payload=payload, raw=raw)
+
+
+def _delete(server, path, payload=None):
+    return _request(server, "DELETE", path, payload=payload)
+
+
 class FakeCalendarService:
-    def __init__(self, state=None, fetch_error=None, login_result=True):
+    def __init__(
+        self,
+        state=None,
+        fetch_error=None,
+        login_result=True,
+        mutation_error=None,
+    ):
         self.state = state
         self.fetch_error = fetch_error
         self.login_result = login_result
+        self.mutation_error = mutation_error
         self.fetch_calls = []
         self.login_calls = []
         self.logout_calls = 0
+        self.create_calls = []
+        self.update_calls = []
+        self.delete_calls = []
         self.authenticated = True
 
     def is_authenticated(self):
@@ -63,6 +85,23 @@ class FakeCalendarService:
     def sign_out(self):
         self.logout_calls += 1
         self.authenticated = False
+
+    def create_event(self, calendar_id, payload):
+        if self.mutation_error is not None:
+            raise self.mutation_error
+        self.create_calls.append((calendar_id, payload))
+        return {"id": "created"}
+
+    def update_event(self, calendar_id, event_id, payload):
+        if self.mutation_error is not None:
+            raise self.mutation_error
+        self.update_calls.append((calendar_id, event_id, payload))
+        return {"id": event_id}
+
+    def delete_event(self, calendar_id, event_id, scope="single"):
+        if self.mutation_error is not None:
+            raise self.mutation_error
+        self.delete_calls.append((calendar_id, event_id, scope))
 
 
 def test_health_and_default_state(tmp_path):
@@ -190,6 +229,214 @@ def test_post_auth_login_failure_returns_502(tmp_path):
     assert status == 502
     assert "error" in body
     assert fake_service.login_calls == [None]
+
+
+def _timed_event(summary="Lunch"):
+    return {
+        "summary": summary,
+        "allDay": False,
+        "start": {
+            "dateTime": "2026-12-03T12:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-12-03T13:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "recurrence_mode": "none",
+    }
+
+
+def test_post_events_creates_event(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        event = _timed_event()
+        status, body = _post(
+            server, "/api/events", {"calendarId": "primary", "event": event}
+        )
+    finally:
+        server.shutdown(); thread.join()
+
+    assert status == 200
+    assert body == {"ok": True}
+    assert fake_service.create_calls == [("primary", event)]
+
+
+def test_post_events_requires_calendar_and_event(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _post(server, "/api/events", {"event": _timed_event()})
+        assert status == 400
+        assert "error" in body
+
+        status, body = _post(server, "/api/events", {"calendarId": "primary"})
+        assert status == 400
+        assert "error" in body
+    finally:
+        server.shutdown(); thread.join()
+
+    assert fake_service.create_calls == []
+
+
+def test_patch_event_decodes_path_and_passes_scope(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        event = _timed_event("Updated lunch")
+        status, body = _patch(
+            server,
+            "/api/events/team%40example.com/evt_123",
+            {"event": event, "scope": "following"},
+        )
+    finally:
+        server.shutdown(); thread.join()
+
+    assert status == 200
+    assert body == {"ok": True}
+    assert len(fake_service.update_calls) == 1
+    calendar_id, event_id, payload = fake_service.update_calls[0]
+    assert calendar_id == "team@example.com"
+    assert event_id == "evt_123"
+    assert payload["summary"] == "Updated lunch"
+    assert payload["scope"] == "following"
+
+
+def test_patch_event_accepts_top_level_target_calendar(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _patch(
+            server,
+            "/api/events/primary/evt_123",
+            {
+                "event": _timed_event(),
+                "scope": "single",
+                "targetCalendarId": "work@example.com",
+            },
+        )
+    finally:
+        server.shutdown(); thread.join()
+
+    assert status == 200
+    assert body == {"ok": True}
+    assert fake_service.update_calls[0][2]["targetCalendarId"] == "work@example.com"
+
+
+def test_delete_event_scope_from_query_and_body(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _delete(
+            server, "/api/events/team%40example.com/evt_1?scope=all"
+        )
+        assert status == 200
+        assert body == {"ok": True}
+
+        status, body = _delete(
+            server, "/api/events/primary/evt_2", {"scope": "following"}
+        )
+        assert status == 200
+        assert body == {"ok": True}
+
+        status, body = _delete(server, "/api/events/primary/evt_3")
+        assert status == 200
+        assert body == {"ok": True}
+    finally:
+        server.shutdown(); thread.join()
+
+    assert fake_service.delete_calls == [
+        ("team@example.com", "evt_1", "all"),
+        ("primary", "evt_2", "following"),
+        ("primary", "evt_3", "single"),
+    ]
+
+
+def test_event_routes_reject_unknown_paths_and_invalid_scope(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _patch(server, "/api/events/primary", {"event": {}})
+        assert status == 404 and "error" in body
+
+        status, body = _delete(server, "/api/events/primary")
+        assert status == 404 and "error" in body
+
+        status, body = _patch(
+            server, "/api/events/primary/evt", {"event": {}, "scope": "weekly"}
+        )
+        assert status == 400 and "error" in body
+
+        status, body = _delete(server, "/api/events/primary/evt?scope=weekly")
+        assert status == 400 and "error" in body
+    finally:
+        server.shutdown(); thread.join()
+
+    assert fake_service.update_calls == []
+    assert fake_service.delete_calls == []
+
+
+def test_patch_event_requires_event_object(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _patch(server, "/api/events/primary/evt", {"scope": "single"})
+        assert status == 400 and "error" in body
+    finally:
+        server.shutdown(); thread.join()
+
+    assert fake_service.update_calls == []
+
+
+def test_event_mutation_errors_return_502(tmp_path):
+    fake_service = FakeCalendarService(
+        state=_sync_state(), mutation_error=RuntimeError("Google rejected")
+    )
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _post(
+            server,
+            "/api/events",
+            {"calendarId": "primary", "event": _timed_event()},
+        )
+        assert status == 502 and "Google rejected" in body["error"]
+
+        status, body = _patch(
+            server,
+            "/api/events/primary/evt",
+            {"event": _timed_event(), "scope": "single"},
+        )
+        assert status == 502 and "Google rejected" in body["error"]
+
+        status, body = _delete(server, "/api/events/primary/evt")
+        assert status == 502 and "Google rejected" in body["error"]
+    finally:
+        server.shutdown(); thread.join()
 
 
 def test_post_invalid_json_returns_400_and_unknown_path_404(tmp_path):
