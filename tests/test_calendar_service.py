@@ -933,6 +933,126 @@ def test_update_all_all_day_keeps_master_date_and_inclusive_duration():
     assert body["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231"]
 
 
+def _moved_scope_instance(
+    start="2026-12-15T15:00:00-05:00",
+    end="2026-12-15T16:00:00-05:00",
+    original="2026-12-14T09:00:00-05:00",
+):
+    instance = _scope_instance(start, end)
+    instance["originalStartTime"] = {
+        "dateTime": original,
+        "timeZone": "America/New_York",
+    }
+    return instance
+
+
+def test_update_following_invalid_end_does_not_mutate_master():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    with pytest.raises(ValueError, match="dateTime"):
+        service.update_event(
+            "primary",
+            "instance",
+            _scope_payload(scope="following", end={}),
+        )
+
+    assert events.patch_calls == []
+    assert events.insert_calls == []
+
+
+def test_update_single_invalid_recurrence_does_not_mutate_master():
+    events = _scope_events()
+    service = _mutation_service(events)
+
+    with pytest.raises(ValueError, match="unsupported frequency"):
+        service.update_event(
+            "primary",
+            "instance",
+            _scope_payload(
+                recurrence_mode="replace",
+                recurrence_spec={"frequency": "HOURLY"},
+            ),
+        )
+
+    assert events.patch_calls == []
+    assert events.insert_calls == []
+    assert events.delete_calls == []
+
+
+def test_single_detach_uses_original_start_and_deletes_moved_exception():
+    moved = _moved_scope_instance()
+    events = _scope_events(moved)
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary",
+        "instance",
+        _scope_payload(
+            targetCalendarId="work@example.com",
+            start={
+                "dateTime": "2026-12-15T15:00:00-05:00",
+                "timeZone": "America/New_York",
+            },
+            end={
+                "dateTime": "2026-12-15T16:00:00-05:00",
+                "timeZone": "America/New_York",
+            },
+        ),
+    )
+
+    recurrence = events.patch_calls[0]["body"]["recurrence"]
+    assert "EXDATE:20261214T140000Z" in recurrence
+    assert not any("20261215" in line for line in recurrence)
+    assert events.delete_calls == [
+        {"calendarId": "primary", "eventId": "instance"}
+    ]
+    assert len(events.insert_calls) == 1
+    assert events.insert_calls[0]["calendarId"] == "work@example.com"
+
+
+def test_update_following_splits_at_original_start_for_moved_instance():
+    moved = _moved_scope_instance()
+    events = _scope_events(moved)
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "instance", _scope_payload(scope="following")
+    )
+
+    master_patch = events.patch_calls[0]
+    assert "UNTIL=20261214T135959Z" in master_patch["body"]["recurrence"][0]
+    assert len(events.insert_calls) == 1
+
+
+def test_update_following_first_occurrence_uses_original_start():
+    moved = _moved_scope_instance(
+        original="2026-11-30T09:00:00-05:00"
+    )
+    events = _scope_events(moved)
+    service = _mutation_service(events)
+
+    service.update_event(
+        "primary", "instance", _scope_payload(scope="following")
+    )
+
+    assert len(events.patch_calls) == 1
+    assert events.patch_calls[0]["eventId"] == "master"
+    assert events.insert_calls == []
+
+
+def test_delete_following_truncates_at_original_start_for_moved_instance():
+    moved = _moved_scope_instance()
+    events = _scope_events(moved)
+    service = _mutation_service(events)
+
+    service.delete_event("primary", "instance", "following")
+
+    call = events.patch_calls[0]
+    assert "UNTIL=20261214T135959Z" in call["body"]["recurrence"][0]
+    assert events.delete_calls == []
+
+
 def test_delete_all_deletes_master():
     events = _scope_events()
     service = _mutation_service(events)

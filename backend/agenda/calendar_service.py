@@ -322,7 +322,7 @@ class CalendarService:
             return self._update_single(calendar_id, event_id, existing, payload)
         if scope == "all":
             return self._update_all(calendar_id, existing, payload)
-        return self._update_following(calendar_id, event_id, existing, payload)
+        return self._update_following(calendar_id, existing, payload)
 
     def delete_event(
         self, calendar_id: str, event_id: str, scope: str = "single"
@@ -434,7 +434,6 @@ class CalendarService:
     def _update_following(
         self,
         calendar_id: str,
-        event_id: str,
         event: dict[str, Any],
         payload: dict[str, Any],
     ) -> dict[str, Any]:
@@ -445,9 +444,7 @@ class CalendarService:
         master_start = (
             _event_start_date(master) if all_day else _event_start_dt(master)
         )
-        occurrence_start = (
-            _event_start_date(event) if all_day else _event_start_dt(event)
-        )
+        occurrence_start = _occurrence_anchor(event)
         if is_first_occurrence(master_start, occurrence_start):
             return self._update_all(calendar_id, event, payload)
 
@@ -461,12 +458,6 @@ class CalendarService:
             return self._update_all(calendar_id, event, payload)
 
         master_id = str(event.get("recurringEventId") or event.get("id") or "")
-        service.events().patch(
-            calendarId=calendar_id,
-            eventId=master_id,
-            body={"recurrence": head},
-        ).execute()
-
         mode = _recurrence_mode(payload) if "recurrence_mode" in payload else "preserve"
         if mode == "replace":
             body = _event_body(payload, existing=None)
@@ -493,6 +484,12 @@ class CalendarService:
             if target_calendar_id and target_calendar_id != calendar_id
             else calendar_id
         )
+
+        service.events().patch(
+            calendarId=calendar_id,
+            eventId=master_id,
+            body={"recurrence": head},
+        ).execute()
         return service.events().insert(
             calendarId=destination, body=body
         ).execute()
@@ -508,17 +505,10 @@ class CalendarService:
         master = self._fetch_master(calendar_id, event)
         master_id = str(event.get("recurringEventId") or event.get("id") or "")
         all_day = _event_all_day(event)
-        occurrence_start = (
-            _event_start_date(event) if all_day else _event_start_dt(event)
-        )
+        occurrence_start = _occurrence_anchor(event)
         recurrence = add_exdate(
             master.get("recurrence") or [], occurrence_start, all_day
         )
-        service.events().patch(
-            calendarId=calendar_id,
-            eventId=master_id,
-            body={"recurrence": recurrence},
-        ).execute()
 
         mode = _recurrence_mode(payload)
         if mode == "replace":
@@ -536,6 +526,20 @@ class CalendarService:
             if target_calendar_id and target_calendar_id != calendar_id
             else calendar_id
         )
+        instance_id = str(event.get("id") or "")
+        delete_instance = (
+            _instance_was_moved(event)
+            and instance_id
+            and instance_id != master_id
+        )
+
+        service.events().patch(
+            calendarId=calendar_id,
+            eventId=master_id,
+            body={"recurrence": recurrence},
+        ).execute()
+        if delete_instance:
+            self._delete_single(calendar_id, instance_id)
         return service.events().insert(
             calendarId=destination, body=body
         ).execute()
@@ -572,9 +576,7 @@ class CalendarService:
         master_start = (
             _event_start_date(master) if all_day else _event_start_dt(master)
         )
-        occurrence_start = (
-            _event_start_date(event) if all_day else _event_start_dt(event)
-        )
+        occurrence_start = _occurrence_anchor(event)
         master_id = str(event.get("recurringEventId") or event.get("id") or "")
         if is_first_occurrence(master_start, occurrence_start):
             return self._delete_single(calendar_id, master_id)
@@ -731,6 +733,33 @@ def _event_start_dt(event: dict[str, Any]) -> datetime:
             parsed = parsed.astimezone()
         return parsed
     return datetime.combine(_event_start_date(event), time.min)
+
+
+def _occurrence_anchor(event: dict[str, Any]) -> datetime | date:
+    """Return the series position, preferring ``originalStartTime``."""
+    original = (event or {}).get("originalStartTime")
+    if isinstance(original, dict) and (
+        original.get("date") or original.get("dateTime")
+    ):
+        if original.get("date"):
+            return _event_start_date_from_start(original)
+        return _event_start_dt({"start": original})
+    return _event_start_date(event) if _event_all_day(event) else _event_start_dt(event)
+
+
+def _instance_was_moved(event: dict[str, Any]) -> bool:
+    """Return True when a recurring instance's current start is an exception."""
+    original = (event or {}).get("originalStartTime")
+    if not isinstance(original, dict):
+        return False
+    if not (original.get("date") or original.get("dateTime")):
+        return False
+    if original.get("date") or _event_all_day(event):
+        return _event_start_date_from_start(original) != _event_start_date(event)
+    try:
+        return _event_start_dt({"start": original}) != _event_start_dt(event)
+    except ValueError:
+        return True
 
 
 def _payload_start_dt(raw: Any) -> datetime:
