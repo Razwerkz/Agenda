@@ -82,6 +82,15 @@ class _AgendaHandler(BaseHTTPRequestHandler):
                 500, {"error": "Internal server error", "detail": str(exc)}
             )
 
+    def do_POST(self) -> None:
+        try:
+            self._route_post()
+        except Exception as exc:  # keep the JSON API well-formed on failures
+            logger.exception("Request failed: %s", exc)
+            self._send_json(
+                500, {"error": "Internal server error", "detail": str(exc)}
+            )
+
     def _route_get(self) -> None:
         path = urlsplit(self.path).path
         if path == "/api/health":
@@ -90,6 +99,66 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             self._send_json(200, self.app.get_state())
         else:
             self._send_json(404, {"error": "Not found"})
+
+    def _route_post(self) -> None:
+        path = urlsplit(self.path).path
+        if path not in ("/api/sync", "/api/auth/login", "/api/auth/logout"):
+            self._send_json(404, {"error": "Not found"})
+            return
+        try:
+            payload = self._read_json_body()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+
+        if path == "/api/sync":
+            try:
+                state = self.app.sync()
+            except Exception as exc:
+                self._send_json(502, {"error": str(exc) or "Sync failed"})
+                return
+            self._send_json(200, state)
+        elif path == "/api/auth/login":
+            client_config = payload.get("client_config")
+            if client_config is not None and not isinstance(client_config, dict):
+                self._send_json(400, {"error": "client_config must be an object"})
+                return
+            try:
+                authenticated = self.app.calendar_service.run_oauth_login(
+                    client_config
+                )
+            except Exception as exc:
+                self._send_json(502, {"error": str(exc) or "Login failed"})
+                return
+            if not authenticated:
+                self._send_json(502, {"error": "Google authentication failed"})
+                return
+            self._send_json(200, {"authenticated": True})
+        else:
+            try:
+                self.app.calendar_service.sign_out()
+            except Exception as exc:
+                self._send_json(502, {"error": str(exc) or "Sign out failed"})
+                return
+            self._send_json(200, {"authenticated": False})
+
+    def _read_json_body(self) -> dict[str, Any]:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid Content-Length") from exc
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        if not raw.strip():
+            return {}
+        try:
+            payload = json.loads(raw)
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError("Invalid JSON body") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("JSON body must be an object")
+        return payload
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

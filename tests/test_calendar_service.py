@@ -1,4 +1,11 @@
-from agenda.calendar_service import CalendarService, normalize_calendar
+from datetime import date, datetime, time, timedelta
+
+from agenda.calendar_service import (
+    CalendarService,
+    normalize_calendar,
+    normalize_event,
+)
+from agenda.grid import month_grid_range
 
 
 class FakeCredStore:
@@ -21,9 +28,36 @@ class FakeCalendarList:
         return FakeRequest(page)
 
 
+class FakeEvents:
+    def __init__(self, pages_by_calendar, masters=None):
+        self.pages_by_calendar = pages_by_calendar
+        self.masters = masters or {}
+        self.list_calls = []
+        self.get_calls = []
+        self._page_index = {}
+
+    def list(self, **kwargs):
+        self.list_calls.append(dict(kwargs))
+        calendar_id = kwargs["calendarId"]
+        index = self._page_index.get(calendar_id, 0)
+        self._page_index[calendar_id] = index + 1
+        pages = self.pages_by_calendar.get(calendar_id) or [{"items": []}]
+        return FakeRequest(pages[min(index, len(pages) - 1)])
+
+    def get(self, **kwargs):
+        self.get_calls.append(dict(kwargs))
+        key = (kwargs["calendarId"], kwargs["eventId"])
+        return FakeRequest(self.masters[key])
+
+
 class FakeService:
-    def __init__(self, pages): self._calendar_list = FakeCalendarList(pages)
+    def __init__(self, pages, events=None):
+        self._calendar_list = FakeCalendarList(pages)
+        self._events = events or FakeEvents({})
+
     def calendarList(self): return self._calendar_list
+
+    def events(self): return self._events
 
 
 def test_calendar_list_paginates_and_normalizes():
@@ -55,3 +89,252 @@ def test_sign_out_clears_token():
     service = CalendarService(store, service_builder=lambda: FakeService([]))
     service.sign_out()
     assert store.load_token() is None
+
+
+def _local_midnight(day):
+    return datetime.combine(day, time.min).astimezone().isoformat()
+
+
+def test_fetch_state_fetches_events_and_recurring_masters():
+    primary_instance = {
+        "id": "instance-1",
+        "status": "confirmed",
+        "summary": "Standup",
+        "start": {
+            "dateTime": "2026-12-01T09:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-12-01T09:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "recurringEventId": "master-1",
+        "originalStartTime": {
+            "dateTime": "2026-12-01T09:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+    }
+    second_instance = {
+        "id": "instance-2",
+        "summary": "Standup",
+        "start": {
+            "dateTime": "2026-12-08T09:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-12-08T09:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "recurringEventId": "master-1",
+        "originalStartTime": {
+            "dateTime": "2026-12-08T09:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+    }
+    all_day = {
+        "id": "allday",
+        "summary": "Holiday Market",
+        "start": {"date": "2026-12-02"},
+        "end": {"date": "2026-12-03"},
+    }
+    timed = {
+        "id": "timed",
+        "summary": "Dinner",
+        "location": "Cafe",
+        "start": {
+            "dateTime": "2026-12-05T18:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-12-05T20:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+    }
+    declined = {
+        "id": "declined",
+        "summary": "Declined meeting",
+        "start": {"dateTime": "2026-12-06T10:00:00-05:00", "timeZone": "America/New_York"},
+        "end": {"dateTime": "2026-12-06T11:00:00-05:00", "timeZone": "America/New_York"},
+        "attendees": [{"self": True, "responseStatus": "declined"}],
+    }
+    cancelled = {
+        "id": "cancelled",
+        "status": "cancelled",
+        "summary": "Cancelled meeting",
+        "start": {"dateTime": "2026-12-07T10:00:00-05:00", "timeZone": "America/New_York"},
+        "end": {"dateTime": "2026-12-07T11:00:00-05:00", "timeZone": "America/New_York"},
+    }
+    guest_declined = {
+        "id": "guest-declined",
+        "summary": "Team lunch",
+        "start": {"dateTime": "2026-12-09T12:00:00-05:00", "timeZone": "America/New_York"},
+        "end": {"dateTime": "2026-12-09T13:00:00-05:00", "timeZone": "America/New_York"},
+        "attendees": [
+            {"self": False, "responseStatus": "declined"},
+            {"self": True, "responseStatus": "accepted"},
+        ],
+    }
+    holiday = {
+        "id": "holiday-1",
+        "summary": "Christmas",
+        "start": {"date": "2026-12-24"},
+        "end": {"date": "2026-12-25"},
+    }
+    master = {
+        "id": "master-1",
+        "summary": "Standup",
+        "description": "Daily sync",
+        "location": "Room 1",
+        "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=TU"],
+    }
+    events = FakeEvents(
+        {
+            "primary": [
+                {"items": [primary_instance, all_day], "nextPageToken": "p2"},
+                {"items": [second_instance, timed, declined, cancelled, guest_declined]},
+            ],
+            "holidays": [{"items": [holiday]}],
+        },
+        masters={("primary", "master-1"): master},
+    )
+    fake_service = FakeService(
+        [
+            {
+                "items": [
+                    {
+                        "id": "primary",
+                        "summary": "Ada Lovelace",
+                        "accessRole": "owner",
+                        "primary": True,
+                    }
+                ],
+                "nextPageToken": "cal-p2",
+            },
+            {
+                "items": [
+                    {
+                        "id": "holidays",
+                        "summary": "Holidays",
+                        "accessRole": "reader",
+                    }
+                ]
+            },
+        ],
+        events=events,
+    )
+    service = CalendarService(FakeCredStore("{}"), service_builder=lambda: fake_service)
+
+    state = service.fetch_state(date(2026, 12, 15))
+
+    events_by_id = {event["id"]: event for event in state["events"]}
+    assert set(events_by_id) == {
+        "instance-1",
+        "instance-2",
+        "allday",
+        "timed",
+        "guest-declined",
+        "holiday-1",
+    }
+    assert "declined" not in events_by_id
+    assert "cancelled" not in events_by_id
+
+    instance = events_by_id["instance-1"]
+    assert instance["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=TU"]
+    assert instance["recurrenceSpec"]["frequency"] == "WEEKLY"
+    assert instance["recurrenceSpec"]["weekdays"] == ("TU",)
+    assert instance["recurrenceSummary"] == "Weekly on Tuesday"
+    assert instance["recurringEventId"] == "master-1"
+    assert instance["originalStartTime"] == "2026-12-01T09:00:00-05:00"
+    assert instance["description"] == "Daily sync"
+    assert instance["location"] == "Room 1"
+    assert instance["allDay"] is False
+
+    assert events_by_id["allday"]["allDay"] is True
+    assert events_by_id["allday"]["start"] == {"date": "2026-12-02"}
+    assert events_by_id["allday"]["end"] == {"date": "2026-12-03"}
+
+    assert events_by_id["timed"]["allDay"] is False
+    assert events_by_id["timed"]["start"] == {
+        "dateTime": "2026-12-05T18:30:00-05:00",
+        "timeZone": "America/New_York",
+    }
+
+    assert events_by_id["holiday-1"]["readOnly"] is True
+    assert events_by_id["timed"]["readOnly"] is False
+    assert len(events.get_calls) == 1
+    assert events.get_calls[0] == {"calendarId": "primary", "eventId": "master-1"}
+
+    start, end = month_grid_range(date(2026, 12, 15))
+    assert state["range"] == {"start": start.isoformat(), "end": end.isoformat()}
+    assert len(state["moon_phases"]) == 35
+    assert state["auth"] == {"authenticated": True, "account": "Ada Lovelace"}
+    assert state["last_sync"]
+    assert state["last_error"] is None
+
+    first_call = events.list_calls[0]
+    assert first_call["calendarId"] == "primary"
+    assert first_call["timeMin"] == _local_midnight(start)
+    assert first_call["timeMax"] == _local_midnight(end + timedelta(days=1))
+    assert first_call["singleEvents"] is True
+    assert first_call["orderBy"] == "startTime"
+    assert first_call["showDeleted"] is False
+    assert first_call["maxResults"] == 2500
+    assert "pageToken" not in first_call
+    assert events.list_calls[1]["pageToken"] == "p2"
+
+
+def test_normalize_event_defaults_missing_strings_and_fields():
+    calendar = normalize_calendar({"id": "c1", "accessRole": "owner"})
+    event = normalize_event(
+        {
+            "id": "e1",
+            "start": {"date": "2026-12-02"},
+            "end": {"date": "2026-12-03"},
+        },
+        calendar,
+        None,
+    )
+    assert event["id"] == "e1"
+    assert event["calendarId"] == "c1"
+    assert event["summary"] == ""
+    assert event["description"] == ""
+    assert event["location"] == ""
+    assert event["allDay"] is True
+    assert event["recurringEventId"] is None
+    assert event["originalStartTime"] is None
+    assert event["recurrence"] == []
+    assert event["recurrenceSpec"]["frequency"] == "NONE"
+    assert event["recurrenceSummary"] == "Does not repeat"
+    assert event["readOnly"] is False
+
+
+def test_fetch_state_survives_a_missing_recurring_master():
+    instance = {
+        "id": "instance-1",
+        "summary": "Standup",
+        "start": {
+            "dateTime": "2026-12-01T09:00:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "end": {
+            "dateTime": "2026-12-01T09:30:00-05:00",
+            "timeZone": "America/New_York",
+        },
+        "recurringEventId": "missing-master",
+    }
+    events = FakeEvents({"primary": [{"items": [instance]}]}, masters={})
+    fake_service = FakeService(
+        [{"items": [{"id": "primary", "summary": "Primary", "accessRole": "owner"}]}],
+        events=events,
+    )
+    service = CalendarService(FakeCredStore("{}"), service_builder=lambda: fake_service)
+
+    state = service.fetch_state(date(2026, 12, 15))
+
+    assert len(state["events"]) == 1
+    event = state["events"][0]
+    assert event["recurrence"] == []
+    assert event["recurrenceSpec"]["frequency"] == "NONE"
+    assert event["recurrenceSummary"] == "Repeats"
+    assert len(events.get_calls) == 1
+

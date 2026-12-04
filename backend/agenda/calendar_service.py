@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -12,6 +14,9 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
+from .grid import month_grid_range
+from .moon import phase_map
+from .recurrence import rrule_from_recurrence, spec_from_rrule, summarize
 from .storage import CredentialStore, save_client_config
 
 logger = logging.getLogger("agenda.calendar")
@@ -37,6 +42,43 @@ def normalize_calendar(raw: dict[str, Any]) -> dict[str, Any]:
         "accessRole": access_role,
         "readOnly": access_role in READ_ONLY_ROLES,
         "primary": bool(raw.get("primary", False)),
+    }
+
+
+def normalize_event(
+    raw: dict[str, Any],
+    calendar: dict[str, Any],
+    master: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Return the widget-facing shape for a Google Calendar event."""
+    start_raw = raw.get("start") or {}
+    end_raw = raw.get("end") or {}
+    all_day = isinstance(start_raw, dict) and "date" in start_raw
+
+    recurring_id = raw.get("recurringEventId")
+    recurring_event_id = str(recurring_id) if recurring_id else None
+    recurrence: list[str] = []
+    if recurring_event_id and master:
+        recurrence = [str(line) for line in (master.get("recurrence") or [])]
+
+    rrule = rrule_from_recurrence(recurrence)
+    start_date = _event_start_date(start_raw)
+
+    return {
+        "id": str(raw.get("id") or ""),
+        "calendarId": str(calendar.get("id") or ""),
+        "summary": _event_text(raw, master, "summary"),
+        "description": _event_text(raw, master, "description"),
+        "location": _event_text(raw, master, "location"),
+        "start": _normalize_event_time(start_raw),
+        "end": _normalize_event_time(end_raw),
+        "allDay": all_day,
+        "recurringEventId": recurring_event_id,
+        "originalStartTime": _normalize_original_start(raw.get("originalStartTime")),
+        "recurrence": recurrence,
+        "recurrenceSpec": asdict(spec_from_rrule(rrule, start_date)),
+        "recurrenceSummary": summarize(rrule, start_date),
+        "readOnly": bool(calendar.get("readOnly", False)),
     }
 
 
@@ -167,3 +209,138 @@ class CalendarService:
             if not page_token:
                 break
         return calendars
+
+    def fetch_state(self, today: date) -> dict[str, Any]:
+        """Fetch calendars and events for the month grid containing ``today``."""
+        start, end = month_grid_range(today)
+        calendars = self.list_calendars()
+        service = self._get_service()
+
+        events: list[dict[str, Any]] = []
+        masters: dict[tuple[str, str], dict[str, Any] | None] = {}
+        for calendar in calendars:
+            calendar_id = calendar["id"]
+            for raw in self._list_events(service, calendar_id, start, end):
+                if _is_hidden_event(raw):
+                    continue
+                recurring_id = raw.get("recurringEventId")
+                master: dict[str, Any] | None = None
+                if recurring_id:
+                    key = (calendar_id, str(recurring_id))
+                    if key not in masters:
+                        masters[key] = self._fetch_master(service, key)
+                    master = masters[key]
+                event = normalize_event(raw, calendar, master)
+                if recurring_id and master is None:
+                    event["recurrenceSummary"] = "Repeats"
+                events.append(event)
+
+        primary = next((item for item in calendars if item.get("primary")), None)
+        account = None
+        if primary is not None:
+            account = primary.get("summary") or primary.get("id") or None
+
+        return {
+            "calendars": calendars,
+            "events": events,
+            "range": {"start": start.isoformat(), "end": end.isoformat()},
+            "moon_phases": phase_map(start, end),
+            "auth": {"authenticated": True, "account": account},
+            "last_sync": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "last_error": None,
+        }
+
+    def _list_events(self, service: Any, calendar_id: str, start: date, end: date):
+        """Yield raw events for one calendar, following page tokens."""
+        page_token: str | None = None
+        seen_tokens: set[str] = set()
+        while True:
+            kwargs: dict[str, Any] = {
+                "calendarId": calendar_id,
+                "timeMin": _local_midnight(start),
+                "timeMax": _local_midnight(end + timedelta(days=1)),
+                "singleEvents": True,
+                "orderBy": "startTime",
+                "showDeleted": False,
+                "maxResults": 2500,
+            }
+            if page_token:
+                kwargs["pageToken"] = page_token
+            page = service.events().list(**kwargs).execute()
+            yield from page.get("items") or []
+            page_token = page.get("nextPageToken")
+            if not page_token or page_token in seen_tokens:
+                break
+            seen_tokens.add(page_token)
+
+    def _fetch_master(
+        self, service: Any, key: tuple[str, str]
+    ) -> dict[str, Any] | None:
+        """Fetch one recurring master, returning None if it cannot be read."""
+        calendar_id, event_id = key
+        try:
+            return service.events().get(
+                calendarId=calendar_id, eventId=event_id
+            ).execute()
+        except Exception:
+            logger.warning(
+                "Could not fetch recurring master %s in %s", event_id, calendar_id
+            )
+            return None
+
+
+def _local_midnight(day: date) -> str:
+    return datetime.combine(day, time.min).astimezone().isoformat()
+
+
+def _event_start_date(start_raw: dict[str, Any]) -> date:
+    if not isinstance(start_raw, dict):
+        return date.today()
+    date_text = start_raw.get("date")
+    if date_text:
+        try:
+            return date.fromisoformat(str(date_text))
+        except ValueError:
+            return date.today()
+    date_time = start_raw.get("dateTime")
+    if date_time:
+        try:
+            return datetime.fromisoformat(str(date_time)).date()
+        except ValueError:
+            pass
+    return date.today()
+
+
+def _normalize_event_time(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {"dateTime": "", "timeZone": ""}
+    if "date" in raw:
+        return {"date": str(raw.get("date") or "")}
+    return {
+        "dateTime": str(raw.get("dateTime") or ""),
+        "timeZone": str(raw.get("timeZone") or ""),
+    }
+
+
+def _normalize_original_start(raw: Any) -> str | None:
+    if isinstance(raw, dict):
+        raw = raw.get("date") or raw.get("dateTime")
+    return str(raw) if raw else None
+
+
+def _event_text(
+    raw: dict[str, Any], master: dict[str, Any] | None, key: str
+) -> str:
+    value = raw.get(key)
+    if not value and master is not None:
+        value = master.get(key)
+    return str(value) if value else ""
+
+
+def _is_hidden_event(raw: dict[str, Any]) -> bool:
+    if raw.get("status") == "cancelled":
+        return True
+    for attendee in raw.get("attendees") or []:
+        if attendee.get("self") and attendee.get("responseStatus") == "declined":
+            return True
+    return False
