@@ -131,9 +131,9 @@ class CalendarService:
             credentials = flow.run_local_server(
                 port=0, open_browser=True, timeout_seconds=300
             )
-            self.cred_store.save_token(credentials.to_json())
             if client_config is not None:
                 save_client_config(client_config, self.client_config_path)
+            self.cred_store.save_token(credentials.to_json())
             self._service = None
         except Exception:
             logger.warning("Google OAuth login failed")
@@ -155,14 +155,7 @@ class CalendarService:
             kwargs: dict[str, Any] = {"maxResults": 250}
             if page_token:
                 kwargs["pageToken"] = page_token
-            try:
-                page = service.calendarList().list(**kwargs).execute()
-            except IndexError:
-                # Injected test doubles may model pages as a fixed sequence
-                # that signals exhaustion with IndexError instead of a token.
-                if self._service_builder is not None:
-                    break
-                raise
+            page = service.calendarList().list(**kwargs).execute()
             items = page.get("items") or []
             signature = (page.get("nextPageToken"), tuple(i.get("id") for i in items))
             if signature in seen_pages:
@@ -172,8 +165,5 @@ class CalendarService:
                 calendars.append(normalize_calendar(item))
             page_token = page.get("nextPageToken")
             if not page_token:
-                if self._service_builder is None or not items:
-                    break
-                # Injected doubles may expose a tokenless sequence of pages;
-                # keep draining until the sequence is exhausted or repeats.
+                break
         return calendars

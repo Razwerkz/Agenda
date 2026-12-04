@@ -14,8 +14,9 @@ class FakeRequest:
 
 
 class FakeCalendarList:
-    def __init__(self, pages): self.pages = pages; self.calls = 0
+    def __init__(self, pages): self.pages = pages; self.calls = 0; self.call_kwargs = []
     def list(self, **kwargs):
+        self.call_kwargs.append(kwargs)
         page = self.pages[self.calls]; self.calls += 1
         return FakeRequest(page)
 
@@ -26,13 +27,15 @@ class FakeService:
 
 
 def test_calendar_list_paginates_and_normalizes():
-    service = CalendarService(FakeCredStore("{}"), service_builder=lambda: FakeService([
-        {"items": [{"id": "a", "summary": "Personal", "backgroundColor": "#039be5", "accessRole": "owner"}]},
+    fake_service = FakeService([
+        {"items": [{"id": "a", "summary": "Personal", "backgroundColor": "#039be5", "accessRole": "owner"}], "nextPageToken": "p1"},
         {"items": [{"id": "b", "summary": "Holidays", "backgroundColor": "#8e24aa", "accessRole": "reader"}]},
-    ]))
+    ])
+    service = CalendarService(FakeCredStore("{}"), service_builder=lambda: fake_service)
     calendars = service.list_calendars()
     assert [c["id"] for c in calendars] == ["a", "b"]
     assert calendars[1]["readOnly"] is True
+    assert fake_service._calendar_list.call_kwargs[1]["pageToken"] == "p1"
 
 
 def test_normalize_calendar_defaults():
