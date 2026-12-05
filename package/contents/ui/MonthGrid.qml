@@ -68,6 +68,13 @@ Item {
                     events: root.events
                     moonPhases: root.moonPhases
                     calendarMap: root.calendarMap
+
+                    onEventClicked: function (event, anchorItem) {
+                        root.eventClicked(event, anchorItem)
+                    }
+                    onMoreClicked: function (date, anchorItem) {
+                        root.moreClicked(date, anchorItem)
+                    }
                 }
             }
         }

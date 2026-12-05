@@ -10,12 +10,47 @@ Item {
     property string moonPhase: ""
     property var chips: []
     property int hiddenCount: 0
-    property int barSpace: 0
+    property real barSpace: 0
+    property var calendarMap: ({})
+
+    signal eventClicked(var event, var anchorItem)
+    signal moreClicked(var date, var anchorItem)
 
     // px() is calibrated to the whole grid width; a cell is only 1/7 of it.
     property real scaleWidth: width
     readonly property real padding: Style.px(scaleWidth, 8)
     readonly property real numberSize: Style.px(scaleWidth, 24)
+    readonly property real dateGap: Style.px(scaleWidth, 2)
+    readonly property real dateRowHeight: padding + numberSize + dateGap
+    readonly property real moreHeight: Style.px(scaleWidth, 12)
+    readonly property real bottomInset: Style.px(scaleWidth, 2)
+    readonly property real chipGap: Style.px(scaleWidth, 1)
+    readonly property real maxChipHeight: Style.px(scaleWidth, 16)
+    readonly property real chipTop: dateRowHeight + barSpace
+    readonly property real chipsAreaHeight: Math.max(0, height - chipTop
+        - (hiddenCount > 0 ? moreHeight + bottomInset : bottomInset))
+    // Shrink chips just enough that every chip layoutWeek returned stays
+    // visible; at the target-size 130 px cell this stays around 15-16 px.
+    readonly property real chipHeight: {
+        var count = chips ? chips.length : 0
+        if (count <= 0) {
+            return 0
+        }
+        var available = chipsAreaHeight - chipGap * (count - 1)
+        return Math.max(0, Math.min(maxChipHeight, available / count))
+    }
+
+    function calendarColorFor(event) {
+        if (!event || !root.calendarMap) {
+            return "#039be5"
+        }
+        var calendar = root.calendarMap[event.calendarId]
+        if (calendar && typeof calendar.backgroundColor === "string"
+                && calendar.backgroundColor !== "") {
+            return calendar.backgroundColor
+        }
+        return "#039be5"
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -84,15 +119,63 @@ Item {
         visible: root.moonPhase !== ""
     }
 
-    // Event chips and bars are added by Task 9; barSpace reserves their lanes.
+    // Chips sit below the bar lanes; a bottom `+N more` label counts every
+    // hidden bar and chip for this day.
+    Text {
+        id: moreLabel
+        objectName: "moreLabel"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: root.padding
+        anchors.rightMargin: root.padding
+        anchors.bottomMargin: root.bottomInset
+        height: root.moreHeight
+        verticalAlignment: Text.AlignVCenter
+        text: "+" + root.hiddenCount + " more"
+        color: Style.muted
+        opacity: root.isOtherMonth ? 0.42 : 1.0
+        font.pixelSize: Style.px(root.scaleWidth, 10)
+        visible: root.hiddenCount > 0
+
+        TapHandler {
+            onTapped: root.moreClicked(root.dayDate, root)
+        }
+    }
+
     Item {
         id: chipContainer
+        objectName: "chipContainer"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: root.padding + root.numberSize + Style.px(root.scaleWidth, 4) + root.barSpace
+        anchors.topMargin: root.chipTop
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.padding
+        anchors.bottomMargin: root.hiddenCount > 0
+            ? root.moreHeight + root.bottomInset : root.bottomInset
+        opacity: root.isOtherMonth ? 0.42 : 1.0
         clip: true
+
+        Column {
+            anchors.fill: parent
+            spacing: root.chipGap
+
+            Repeater {
+                model: root.chips
+
+                delegate: EventChip {
+                    objectName: "eventChip" + index
+                    width: parent.width
+                    height: root.chipHeight
+                    event: modelData
+                    calendarColor: root.calendarColorFor(modelData)
+                    scaleWidth: root.scaleWidth
+
+                    onClicked: function (event, anchorItem) {
+                        root.eventClicked(event, anchorItem)
+                    }
+                }
+            }
+        }
     }
 }

@@ -91,4 +91,134 @@ TestCase {
         compare(todayCircle.width, 24)
         compare(findChild(todayCell, "dateNumberText").text, "2")
     }
+
+    function test_lane_budget_target_and_compact() {
+        compare(CalendarMath.laneBudget(130).bars, 2)
+        compare(CalendarMath.laneBudget(130).chips, 3)
+        compare(CalendarMath.laneBudget(85).bars, 1)
+        compare(CalendarMath.laneBudget(85).chips, 1)
+    }
+
+    function test_multi_day_event_splits_at_week_boundary() {
+        const events = [{
+            id: "e1", summary: "Holiday Market", allDay: true,
+            start: { date: "2026-12-04" }, end: { date: "2026-12-07" },
+            calendarId: "c1"
+        }]
+        // All-day end is exclusive: this covers Fri Dec 4 through Sun Dec 6.
+        const week1 = CalendarMath.layoutWeek(new Date(2026, 10, 29), events, { bars: 2, chips: 3 })
+        compare(week1.bars.length, 1)
+        compare(week1.bars[0].col, 5)
+        compare(week1.bars[0].span, 2)
+        const week2 = CalendarMath.layoutWeek(new Date(2026, 11, 6), events, { bars: 2, chips: 3 })
+        compare(week2.bars[0].col, 0)
+        compare(week2.bars[0].span, 1)
+    }
+
+    function test_overflow_counts_hidden_bars_and_chips() {
+        const events = [
+            { id: "b1", summary: "Bar 1", allDay: true,
+              start: { date: "2026-12-02" }, end: { date: "2026-12-03" }, calendarId: "c1" },
+            { id: "b2", summary: "Bar 2", allDay: true,
+              start: { date: "2026-12-02" }, end: { date: "2026-12-03" }, calendarId: "c1" },
+            { id: "t1", summary: "T1", allDay: false,
+              start: { dateTime: "2026-12-02T09:00:00" }, end: { dateTime: "2026-12-02T10:00:00" }, calendarId: "c1" },
+            { id: "t2", summary: "T2", allDay: false,
+              start: { dateTime: "2026-12-02T10:00:00" }, end: { dateTime: "2026-12-02T11:00:00" }, calendarId: "c1" },
+            { id: "t3", summary: "T3", allDay: false,
+              start: { dateTime: "2026-12-02T11:00:00" }, end: { dateTime: "2026-12-02T12:00:00" }, calendarId: "c1" },
+            { id: "t4", summary: "T4", allDay: false,
+              start: { dateTime: "2026-12-02T12:00:00" }, end: { dateTime: "2026-12-02T13:00:00" }, calendarId: "c1" }
+        ]
+        const layout = CalendarMath.layoutWeek(new Date(2026, 10, 29), events, { bars: 1, chips: 3 })
+        compare(layout.bars.length, 1)
+        const dec2 = layout.days.find(function (d) {
+            return Format.isoDate(d.date) === "2026-12-02"
+        })
+        compare(dec2.chips.length, 3)
+        // One hidden bar covers Dec 2 and one timed chip is over budget.
+        compare(dec2.hiddenCount, 2)
+    }
+
+    function test_week_row_renders_spans_and_chips_at_grid_scale() {
+        const events = [
+            { id: "span1", summary: "Conference", allDay: true,
+              start: { date: "2026-12-02" }, end: { date: "2026-12-04" }, calendarId: "c1" },
+            { id: "timed1", summary: "Standup", allDay: false,
+              start: { dateTime: "2026-12-02T09:00:00" },
+              end: { dateTime: "2026-12-02T10:00:00" }, calendarId: "c1" }
+        ]
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 10, 29),
+            today: new Date(2026, 11, 2),
+            events: events,
+            calendarMap: ({ "c1": { backgroundColor: "#039be5" } })
+        })
+        verify(row !== null)
+
+        const bar = findChild(row, "eventBar0")
+        verify(bar !== null)
+        verify(Math.abs(bar.x - 3 * row.cellWidth) < 0.001)
+        verify(Math.abs(bar.width - 2 * row.cellWidth) < 0.001)
+        verify(Math.abs(bar.y - row.dateRowHeight) < 0.001)
+        compare(bar.calendarColor, "#039be5")
+
+        const chip = findChild(row, "eventChip0")
+        verify(chip !== null)
+        // Guards the Task 8 bug: these must scale from the 1440 px grid, not
+        // the ~206 px cell, so the chip font stays readable.
+        verify(chip.timeFontSize >= 10)
+        verify(chip.height >= 12)
+        compare(chip.calendarColor, "#039be5")
+    }
+
+    function test_overflow_chips_and_label_fit_at_130() {
+        const events = [
+            { id: "b1", summary: "Bar 1", allDay: true,
+              start: { date: "2026-12-02" }, end: { date: "2026-12-03" }, calendarId: "c1" },
+            { id: "b2", summary: "Bar 2", allDay: true,
+              start: { date: "2026-12-02" }, end: { date: "2026-12-03" }, calendarId: "c1" },
+            { id: "t1", summary: "T1", allDay: false,
+              start: { dateTime: "2026-12-02T09:00:00" }, end: { dateTime: "2026-12-02T10:00:00" }, calendarId: "c1" },
+            { id: "t2", summary: "T2", allDay: false,
+              start: { dateTime: "2026-12-02T10:00:00" }, end: { dateTime: "2026-12-02T11:00:00" }, calendarId: "c1" },
+            { id: "t3", summary: "T3", allDay: false,
+              start: { dateTime: "2026-12-02T11:00:00" }, end: { dateTime: "2026-12-02T12:00:00" }, calendarId: "c1" },
+            { id: "t4", summary: "T4", allDay: false,
+              start: { dateTime: "2026-12-02T12:00:00" }, end: { dateTime: "2026-12-02T13:00:00" }, calendarId: "c1" }
+        ]
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 10, 29),
+            today: new Date(2026, 11, 2),
+            events: events,
+            calendarMap: ({ "c1": { backgroundColor: "#039be5" } })
+        })
+        verify(row !== null)
+        compare(row.bars.length, 2)
+
+        const cell = findChild(row, "weekRowDay3")
+        verify(cell !== null)
+        compare(cell.hiddenCount, 1)
+
+        const more = findChild(cell, "moreLabel")
+        verify(more !== null)
+        compare(more.text, "+1 more")
+
+        const chips = []
+        for (let i = 0; i < 3; i++) {
+            const chip = findChild(cell, "eventChip" + i)
+            verify(chip !== null)
+            verify(chip.height >= 12)
+            chips.push(chip)
+        }
+        const lastChip = chips[2]
+        const chipBottom = lastChip.mapToItem(cell, 0, lastChip.height).y
+        const moreTop = more.mapToItem(cell, 0, 0).y
+        verify(chipBottom <= moreTop + 0.01)
+        verify(chipBottom <= cell.height)
+    }
 }

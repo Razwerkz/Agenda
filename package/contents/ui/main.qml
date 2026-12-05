@@ -86,6 +86,18 @@ PlasmoidItem {
                 events: root.events
                 moonPhases: root.moonPhases
                 calendarMap: ({})
+
+                onEventClicked: function (event, anchorItem) {
+                    // Task 11 replaces this placeholder with the detail card.
+                    console.log("Agenda event clicked:",
+                                event ? event.id : "",
+                                event ? event.summary : "")
+                }
+
+                onMoreClicked: function (date, anchorItem) {
+                    // Task 11 replaces this placeholder with the day list.
+                    console.log("Agenda more clicked:", Format.isoDate(date))
+                }
             }
         }
     }

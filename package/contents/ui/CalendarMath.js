@@ -45,3 +45,251 @@ function isSameDay(a, b) {
 function isSameMonth(a, b) {
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
 }
+
+function parseDateOnly(text) {
+    if (!text) {
+        return null
+    }
+    var parts = ("" + text).split("-")
+    if (parts.length !== 3) {
+        return null
+    }
+    var year = parseInt(parts[0], 10)
+    var month = parseInt(parts[1], 10)
+    var day = parseInt(parts[2], 10)
+    if (isNaN(year) || isNaN(month) || isNaN(day)) {
+        return null
+    }
+    return new Date(year, month - 1, day)
+}
+
+function parseDateTime(text) {
+    if (!text) {
+        return null
+    }
+    var parsed = new Date(text)
+    if (isNaN(parsed.getTime())) {
+        return null
+    }
+    return parsed
+}
+
+function eventIsAllDay(event) {
+    if (!event) {
+        return false
+    }
+    if (event.allDay === true) {
+        return true
+    }
+    return !!(event.start && event.start.date)
+}
+
+function eventStartDay(event) {
+    if (!event || !event.start) {
+        return null
+    }
+    if (event.start.date) {
+        return parseDateOnly(event.start.date)
+    }
+    if (event.start.dateTime) {
+        var start = parseDateTime(event.start.dateTime)
+        return start ? atMidnight(start) : null
+    }
+    return null
+}
+
+function eventEndDay(event) {
+    var start = eventStartDay(event)
+    if (!start) {
+        return null
+    }
+
+    var end = null
+    if (event.end && event.end.date) {
+        // All-day Google end dates are exclusive.
+        end = parseDateOnly(event.end.date)
+        if (end) {
+            end = addDays(end, -1)
+        }
+    } else if (event.end && event.end.dateTime) {
+        end = parseDateTime(event.end.dateTime)
+        if (end) {
+            // A timed event that ends exactly at midnight belongs to the
+            // previous day, so an evening event stays a single-day chip.
+            if (!eventIsAllDay(event) && end.getHours() === 0 && end.getMinutes() === 0
+                    && end.getSeconds() === 0 && daysBetween(start, end) > 0) {
+                end = addDays(end, -1)
+            }
+            end = atMidnight(end)
+        }
+    }
+
+    if (!end) {
+        end = start
+    }
+    if (daysBetween(start, end) < 0) {
+        end = start
+    }
+    return end
+}
+
+function isSpanning(event) {
+    if (!event) {
+        return false
+    }
+    if (eventIsAllDay(event)) {
+        return true
+    }
+    var start = eventStartDay(event)
+    var end = eventEndDay(event)
+    if (!start || !end) {
+        return false
+    }
+    return daysBetween(start, end) !== 0
+}
+
+function eventStartMillis(event) {
+    var day = eventStartDay(event)
+    if (!day) {
+        return 0
+    }
+    if (!eventIsAllDay(event) && event.start && event.start.dateTime) {
+        var start = parseDateTime(event.start.dateTime)
+        if (start) {
+            return start.getTime()
+        }
+    }
+    return day.getTime()
+}
+
+function eventSummary(event) {
+    return event && event.summary ? ("" + event.summary) : ""
+}
+
+// The target-size week row is roughly 130-150 px tall. Two bar lanes and
+// three chip lanes fit from 120 px upward; smaller rows fall back to the
+// minimum one lane each (with a two-chip step in between).
+function laneBudget(cellHeight) {
+    var height = Number(cellHeight)
+    if (!isFinite(height)) {
+        height = 0
+    }
+    if (height >= 120) {
+        return { bars: 2, chips: 3 }
+    }
+    if (height >= 100) {
+        return { bars: 1, chips: 2 }
+    }
+    return { bars: 1, chips: 1 }
+}
+
+function layoutWeek(weekStart, events, budget) {
+    var start = atMidnight(weekStart)
+    var end = addDays(start, 6)
+    var source = events || []
+    var barBudget = Math.max(1, (budget && budget.bars) || 1)
+    var chipBudget = Math.max(1, (budget && budget.chips) || 1)
+
+    var barCandidates = []
+    var chipCandidates = []
+    var i
+    for (i = 0; i < source.length; i++) {
+        var event = source[i]
+        var eventStart = eventStartDay(event)
+        var eventEnd = eventEndDay(event)
+        if (!eventStart || !eventEnd) {
+            continue
+        }
+        if (daysBetween(eventEnd, start) > 0 || daysBetween(end, eventStart) > 0) {
+            continue
+        }
+
+        if (isSpanning(event)) {
+            var clippedStart = daysBetween(start, eventStart) > 0 ? eventStart : start
+            var clippedEnd = daysBetween(end, eventEnd) > 0 ? end : eventEnd
+            barCandidates.push({
+                event: event,
+                col: daysBetween(start, clippedStart),
+                span: daysBetween(clippedStart, clippedEnd) + 1,
+                allDay: eventIsAllDay(event),
+                sortStart: eventStartMillis(event)
+            })
+        } else {
+            var col = daysBetween(start, eventStart)
+            if (col >= 0 && col <= 6) {
+                chipCandidates.push({
+                    event: event,
+                    col: col,
+                    sortStart: eventStartMillis(event)
+                })
+            }
+        }
+    }
+
+    barCandidates.sort(function (a, b) {
+        if (a.allDay !== b.allDay) {
+            return a.allDay ? -1 : 1
+        }
+        if (a.sortStart !== b.sortStart) {
+            return a.sortStart - b.sortStart
+        }
+        var aSummary = eventSummary(a.event).toLowerCase()
+        var bSummary = eventSummary(b.event).toLowerCase()
+        return aSummary < bSummary ? -1 : (aSummary > bSummary ? 1 : 0)
+    })
+
+    var bars = []
+    var hiddenBars = []
+    for (i = 0; i < barCandidates.length; i++) {
+        var bar = {
+            event: barCandidates[i].event,
+            col: barCandidates[i].col,
+            span: barCandidates[i].span,
+            lane: bars.length
+        }
+        if (i < barBudget) {
+            bars.push(bar)
+        } else {
+            hiddenBars.push(bar)
+        }
+    }
+
+    var chipsByCol = [[], [], [], [], [], [], []]
+    for (i = 0; i < chipCandidates.length; i++) {
+        chipsByCol[chipCandidates[i].col].push(chipCandidates[i])
+    }
+
+    var days = []
+    for (var dayIndex = 0; dayIndex < 7; dayIndex++) {
+        var dayCandidates = chipsByCol[dayIndex]
+        dayCandidates.sort(function (a, b) {
+            if (a.sortStart !== b.sortStart) {
+                return a.sortStart - b.sortStart
+            }
+            var aSummary = eventSummary(a.event).toLowerCase()
+            var bSummary = eventSummary(b.event).toLowerCase()
+            return aSummary < bSummary ? -1 : (aSummary > bSummary ? 1 : 0)
+        })
+
+        var chips = []
+        for (i = 0; i < dayCandidates.length && i < chipBudget; i++) {
+            chips.push(dayCandidates[i].event)
+        }
+        var hiddenChips = Math.max(0, dayCandidates.length - chipBudget)
+
+        var hiddenBarsForDay = 0
+        for (i = 0; i < hiddenBars.length; i++) {
+            if (dayIndex >= hiddenBars[i].col && dayIndex < hiddenBars[i].col + hiddenBars[i].span) {
+                hiddenBarsForDay++
+            }
+        }
+
+        days.push({
+            date: addDays(start, dayIndex),
+            chips: chips,
+            hiddenCount: hiddenBarsForDay + hiddenChips
+        })
+    }
+
+    return { bars: bars, days: days }
+}

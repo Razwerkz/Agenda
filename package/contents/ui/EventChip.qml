@@ -1,0 +1,72 @@
+import QtQuick
+import "Format.js" as Format
+import "Style.js" as Style
+
+Item {
+    id: root
+
+    property var event: null
+    property string calendarColor: "#039be5"
+    // Always scale against the whole grid width, never the ~200 px cell.
+    property real scaleWidth: Style.TARGET_WIDTH
+
+    readonly property real timeFontSize: Style.px(root.scaleWidth, 10)
+    readonly property real borderWidth: Math.max(1, Style.px(root.scaleWidth, 3))
+    readonly property string eventTime: {
+        if (!root.event || !root.event.start || !root.event.start.dateTime) {
+            return ""
+        }
+        var start = new Date(root.event.start.dateTime)
+        return isNaN(start.getTime()) ? "" : Format.time(start)
+    }
+    readonly property string eventTitle: root.event && root.event.summary
+        ? root.event.summary : "Untitled event"
+
+    signal clicked(var event, var anchorItem)
+
+    clip: true
+
+    Rectangle {
+        anchors.fill: parent
+        radius: Style.px(root.scaleWidth, 3)
+        color: Style.hexToRgba(root.calendarColor, 0.22)
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: root.borderWidth
+        color: root.calendarColor
+    }
+
+    Text {
+        id: timeText
+        objectName: "chipTime"
+        anchors.left: parent.left
+        anchors.leftMargin: root.borderWidth + Style.px(root.scaleWidth, 4)
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.eventTime
+        color: Style.muted
+        font.pixelSize: root.timeFontSize
+        visible: text !== ""
+    }
+
+    Text {
+        objectName: "chipTitle"
+        anchors.left: timeText.visible ? timeText.right : parent.left
+        anchors.leftMargin: timeText.visible ? Style.px(root.scaleWidth, 4) : 0
+        anchors.right: parent.right
+        anchors.rightMargin: Style.px(root.scaleWidth, 4)
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.eventTitle
+        color: Style.white
+        font.pixelSize: root.timeFontSize
+        elide: Text.ElideRight
+        maximumLineCount: 1
+    }
+
+    TapHandler {
+        onTapped: root.clicked(root.event, root)
+    }
+}
