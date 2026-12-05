@@ -1,0 +1,74 @@
+import QtQuick
+import "CalendarMath.js" as CalendarMath
+import "Style.js" as Style
+
+Item {
+    id: root
+
+    property date today: new Date()
+    property var events: []
+    property var moonPhases: ({})
+    property var calendarMap: ({})
+
+    // Keyed on year/month so the 1-second clock tick does not rebuild the grid.
+    readonly property int displayYear: today.getFullYear()
+    readonly property int displayMonth: today.getMonth()
+    readonly property var weeks: CalendarMath.weeksForMonth(new Date(displayYear, displayMonth, 1))
+    readonly property int weekCount: weeks.length
+    readonly property real weekdayHeight: Style.px(width, 26)
+
+    signal eventClicked(var event, var anchorItem)
+    signal moreClicked(var date, var anchorItem)
+
+    Column {
+        anchors.fill: parent
+
+        Row {
+            id: weekdayRow
+            width: parent.width
+            height: root.weekdayHeight
+
+            Repeater {
+                model: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+
+                delegate: Item {
+                    width: weekdayRow.width / 7
+                    height: weekdayRow.height
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: Style.px(root.width, 8)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData
+                        color: Style.muted
+                        font.pixelSize: Style.px(root.width, 11)
+                        font.letterSpacing: Style.px(root.width, 1.5)
+                        font.weight: Font.DemiBold
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: weeksHost
+            width: parent.width
+            height: parent.height - root.weekdayHeight
+
+            Repeater {
+                model: root.weeks
+
+                delegate: WeekRow {
+                    x: 0
+                    y: index * (weeksHost.height / root.weekCount)
+                    width: weeksHost.width
+                    height: weeksHost.height / root.weekCount
+                    weekStart: modelData
+                    today: root.today
+                    events: root.events
+                    moonPhases: root.moonPhases
+                    calendarMap: root.calendarMap
+                }
+            }
+        }
+    }
+}

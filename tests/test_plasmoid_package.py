@@ -1,0 +1,76 @@
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "package"
+
+REQUIRED_FILES = [
+    PACKAGE / "metadata.json",
+    PACKAGE / "contents" / "config" / "main.xml",
+    PACKAGE / "contents" / "config" / "config.qml",
+    PACKAGE / "contents" / "ui" / "main.qml",
+    PACKAGE / "contents" / "ui" / "ApiClient.qml",
+    PACKAGE / "contents" / "ui" / "Style.js",
+    PACKAGE / "contents" / "ui" / "Format.js",
+    PACKAGE / "contents" / "ui" / "CalendarMath.js",
+    PACKAGE / "contents" / "ui" / "MonthGrid.qml",
+    PACKAGE / "contents" / "ui" / "WeekRow.qml",
+    PACKAGE / "contents" / "ui" / "DayCell.qml",
+    PACKAGE / "contents" / "ui" / "MoonIcon.qml",
+]
+
+
+def test_required_package_files_exist():
+    missing = [str(path.relative_to(ROOT)) for path in REQUIRED_FILES if not path.is_file()]
+    assert missing == []
+
+
+def test_metadata_contract():
+    metadata = json.loads((PACKAGE / "metadata.json").read_text(encoding="utf-8"))
+    plugin = metadata["KPlugin"]
+    assert plugin["Id"] == "com.razwerkz.agenda"
+    assert plugin["Name"] == "Agenda"
+    assert plugin["Category"] == "Office"
+    assert plugin["Icon"] == "view-calendar"
+    assert plugin["License"] == "MIT"
+    assert plugin["Version"] == "0.1.0"
+    assert "Google Calendar" in plugin["Description"]
+    assert "month" in plugin["Description"].lower()
+    assert metadata["X-Plasma-API-Minimum-Version"] == "6.0"
+    assert metadata["KPackageStructure"] == "Plasma/Applet"
+
+
+def test_main_qml_uses_transparent_plasmoid_shell():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "PlasmoidItem" in source
+    assert "NoBackground" in source
+    assert "preferredRepresentation" in source
+
+
+def _config_entries(path: Path) -> dict[str, tuple[str, str]]:
+    root = ET.parse(path).getroot()
+    entries: dict[str, tuple[str, str]] = {}
+    for entry in root.iter():
+        if not entry.tag.endswith("entry"):
+            continue
+        default = next(
+            (child for child in entry if child.tag.endswith("default")),
+            None,
+        )
+        entries[entry.attrib["name"]] = (
+            entry.attrib.get("type", ""),
+            (default.text or "") if default is not None else "",
+        )
+    return entries
+
+
+def test_config_contract():
+    entries = _config_entries(PACKAGE / "contents" / "config" / "main.xml")
+    assert entries["port"] == ("Int", "49153")
+    assert entries["syncIntervalSeconds"] == ("Int", "900")
+    assert entries["hiddenCalendarIds"] == ("StringList", "")
+
+    config_qml = (PACKAGE / "contents" / "config" / "config.qml").read_text(encoding="utf-8")
+    assert "ConfigModel" in config_qml
+    assert "org.kde.plasma.configuration" in config_qml
