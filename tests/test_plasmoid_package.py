@@ -43,9 +43,16 @@ def test_metadata_contract():
 
 def test_main_qml_uses_transparent_plasmoid_shell():
     source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
-    assert "PlasmoidItem" in source
-    assert "NoBackground" in source
-    assert "preferredRepresentation" in source
+    assert "PlasmoidItem {" in source
+    assert "Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground" in source
+    assert "preferredRepresentation: fullRepresentation" in source
+    assert "fullRepresentation: Item {" in source
+    assert "Layout.minimumWidth: 960" in source
+    assert "Layout.minimumHeight: 600" in source
+    assert "Layout.preferredWidth: 1440" in source
+    assert "Layout.preferredHeight: 900" in source
+    assert "Format.header(root.now)" in source
+    assert "Format.clock(root.now)" in source
 
 
 def _config_entries(path: Path) -> dict[str, tuple[str, str]]:

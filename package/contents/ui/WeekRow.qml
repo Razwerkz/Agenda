@@ -34,8 +34,10 @@ Item {
             model: root.days
 
             delegate: DayCell {
+                objectName: "weekRowDay" + index
                 width: root.width / 7
                 height: root.height
+                scaleWidth: root.width
                 dayDate: modelData
                 isToday: CalendarMath.isSameDay(modelData, root.today)
                 isOtherMonth: !CalendarMath.isSameMonth(modelData, root.today)

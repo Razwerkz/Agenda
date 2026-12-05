@@ -21,7 +21,7 @@ PlasmoidItem {
 
     // Task 10 replaces these placeholders with backend state.
     property var events: []
-    property var moonPhases: {}
+    property var moonPhases: ({})
 
     ApiClient {
         id: api
@@ -38,7 +38,7 @@ PlasmoidItem {
     fullRepresentation: Item {
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: Style.px(root.width, 18)
+            anchors.margins: Style.px(root.width, 32)
             spacing: Style.px(root.width, 10)
 
             RowLayout {

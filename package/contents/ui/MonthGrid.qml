@@ -58,6 +58,7 @@ Item {
                 model: root.weeks
 
                 delegate: WeekRow {
+                    objectName: "weekRow" + index
                     x: 0
                     y: index * (weeksHost.height / root.weekCount)
                     width: weeksHost.width
