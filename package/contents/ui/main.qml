@@ -662,8 +662,8 @@ PlasmoidItem {
                         Text {
                             text: Format.header(root.now)
                             color: theme.foreground
-                            font.pixelSize: Style.px(root.width, 26)
-                            font.weight: Font.DemiBold
+                            font.pixelSize: Style.px(root.width, 20)
+                            font.bold: true
                         }
 
                         Text {

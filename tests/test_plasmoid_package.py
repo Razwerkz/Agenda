@@ -127,6 +127,13 @@ def test_moon_merge_and_clock_setting_wiring():
     assert "enabled: root.moonCalendarAvailable" in settings
 
 
+def test_header_text_uses_task_keeper_typography():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "font.pixelSize: Style.px(root.width, 20)" in source
+    assert "font.bold: true" in source
+    assert "font.weight: Font.DemiBold" not in source
+
+
 def test_header_has_calendar_icon_beside_date():
     source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     assert 'objectName: "headerCalendarIcon"' in source
