@@ -265,6 +265,41 @@ function syncIntervalMillis(seconds) {
     return Math.max(60, value) * 1000
 }
 
+// Count the bar and per-day chip demand for a week. WeekRow uses this to
+// hand unused chip lanes back to all-day bars (for example when calendars
+// with timed events are disabled).
+function weekDemand(weekStart, events) {
+    var start = atMidnight(weekStart)
+    var end = addDays(start, 6)
+    var source = events || []
+    var bars = 0
+    var chips = [0, 0, 0, 0, 0, 0, 0]
+    for (var i = 0; i < source.length; i++) {
+        var event = source[i]
+        var eventStart = eventStartDay(event)
+        var eventEnd = eventEndDay(event)
+        if (!eventStart || !eventEnd) {
+            continue
+        }
+        if (daysBetween(eventEnd, start) > 0 || daysBetween(end, eventStart) > 0) {
+            continue
+        }
+        if (isSpanning(event)) {
+            bars++
+        } else {
+            var col = daysBetween(start, eventStart)
+            if (col >= 0 && col <= 6) {
+                chips[col]++
+            }
+        }
+    }
+    var maxChips = 0
+    for (var j = 0; j < chips.length; j++) {
+        maxChips = Math.max(maxChips, chips[j])
+    }
+    return { bars: bars, maxChips: maxChips }
+}
+
 function layoutWeek(weekStart, events, budget) {
     var start = atMidnight(weekStart)
     var end = addDays(start, 6)

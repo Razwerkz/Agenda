@@ -39,15 +39,26 @@ Item {
     readonly property real chipGap: Style.px(scaleWidth, 1)
 
     // laneBudget describes the preferred target-size capability. The fitted
-    // budgets additionally cap lanes to the pixels this row actually has, so
-    // an over-budget event becomes "+N more" instead of a zero-height chip.
+    // budgets additionally cap lanes to the pixels this row actually has and
+    // hand chip lanes that this week does not need back to all-day bars.
     readonly property var baseBudget: CalendarMath.laneBudget(height)
+    readonly property var demand: CalendarMath.weekDemand(weekStart, events)
     readonly property int fittedBarBudget: {
         var available = height - dateRowHeight - moreReserve
         if (available <= 0) {
             return 0
         }
-        return Math.max(0, Math.min(baseBudget.bars, Math.floor(available / barHeight)))
+        var chipLanes = Math.min(baseBudget.chips, demand.maxChips)
+        var step = minChipHeight + chipGap
+        var chipSpace = chipLanes > 0 ? chipLanes * step - chipGap : 0
+        var barSpace = available - chipSpace
+        if (barSpace <= 0) {
+            return 0
+        }
+        var minimumBars = Math.min(baseBudget.bars, demand.bars)
+        var dynamicBars = Math.floor(barSpace / barHeight)
+        return Math.max(0, Math.min(demand.bars,
+            Math.max(minimumBars, dynamicBars)))
     }
     readonly property int fittedChipBudget: {
         var available = height - dateRowHeight - fittedBarBudget * barHeight - moreReserve
@@ -55,7 +66,7 @@ Item {
             return 0
         }
         var step = minChipHeight + chipGap
-        return Math.max(1, Math.min(baseBudget.chips,
+        return Math.max(0, Math.min(Math.min(baseBudget.chips, demand.maxChips),
             Math.floor((available + chipGap) / step)))
     }
     readonly property var budget: ({ bars: fittedBarBudget, chips: fittedChipBudget })

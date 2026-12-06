@@ -324,6 +324,36 @@ TestCase {
         compare(chip.calendarColor, "#039be5")
     }
 
+    function test_week_with_only_all_day_events_uses_free_chip_lanes() {
+        const events = []
+        for (let i = 0; i < 5; i++) {
+            events.push({
+                id: "ad" + i,
+                summary: "All day " + i,
+                allDay: true,
+                start: { date: "2026-12-0" + (1 + i) },
+                end: { date: "2026-12-0" + (2 + i) },
+                calendarId: "c1"
+            })
+        }
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 10, 29),
+            today: new Date(2026, 11, 2),
+            events: events,
+            calendarMap: ({ "c1": { backgroundColor: "#039be5" } })
+        })
+        verify(row !== null)
+        // No timed chips need lanes this week, so the bar lanes may take the
+        // unused chip space instead of overflowing enabled all-day events.
+        compare(row.bars.length, 4)
+        compare(findChild(row, "eventChip0"), null)
+        const lastDay = findChild(row, "weekRowDay6")
+        verify(lastDay !== null)
+        compare(lastDay.hiddenCount, 1)
+    }
+
     function test_overflow_chips_and_label_fit_at_130() {
         const events = [
             { id: "b1", summary: "Bar 1", allDay: true,
