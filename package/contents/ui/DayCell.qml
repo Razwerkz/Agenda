@@ -146,6 +146,7 @@ Item {
     }
 
     Text {
+        id: dateNumberText
         objectName: "dateNumberText"
         anchors.left: parent.left
         anchors.top: parent.top
@@ -166,9 +167,8 @@ Item {
         id: moonIcon
         objectName: "moonIcon"
         anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.verticalCenter: dateNumberText.verticalCenter
         anchors.rightMargin: root.padding
-        anchors.topMargin: root.padding
         width: root.moonIconSize
         height: width
         phase: root.moonPhase

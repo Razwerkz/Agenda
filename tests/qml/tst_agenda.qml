@@ -816,6 +816,18 @@ TestCase {
         compare(findChild(cell, "sunriseIcon").width, findChild(cell, "moonIcon").width)
         compare(findChild(cell, "sunsetIcon").width, findChild(cell, "moonIcon").width)
 
+        const dateNumber = findChild(cell, "dateNumberText")
+        const moonIcon = findChild(cell, "moonIcon")
+        const weatherIcon = findChild(cell, "weatherIcon")
+        const dateCenter = dateNumber.mapToItem(cell, 0, 0).y
+            + dateNumber.height / 2
+        const moonCenter = moonIcon.mapToItem(cell, 0, 0).y
+            + moonIcon.height / 2
+        const weatherCenter = weatherIcon.mapToItem(cell, 0, 0).y
+            + weatherIcon.height / 2
+        verify(Math.abs(moonCenter - dateCenter) <= 0.5)
+        verify(Math.abs(weatherCenter - dateCenter) <= 0.5)
+
         const tooltip = findChild(cell, "weatherTooltip")
         verify(tooltip !== null)
         verify(tooltip.text.indexOf("Partly cloudy") !== -1)
