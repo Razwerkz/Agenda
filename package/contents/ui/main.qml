@@ -577,9 +577,9 @@ PlasmoidItem {
                         Layout.preferredWidth: Math.min(implicitWidth, Style.px(root.width, 440))
                         Layout.maximumWidth: Style.px(root.width, 440)
                         text: root.isSyncing ? "Syncing…"
-                            : (!root.backendOnline ? "Offline"
-                            : (!root.authenticated ? "Connect Google Calendar in settings"
-                            : root.lastError))
+                            : (!root.authenticated
+                                ? "Connect Google Calendar in settings"
+                                : root.lastError)
                         color: (root.authenticated && root.backendOnline
                                 && !root.isSyncing && root.lastError !== "")
                             ? "#f2a6a6" : Style.muted
@@ -602,6 +602,26 @@ PlasmoidItem {
                     QQC2.ToolTip.text: root.authenticated
                         ? "No writable calendar is visible"
                         : "Connect Google Calendar in settings to add events"
+                }
+
+                Rectangle {
+                    objectName: "offlineBadge"
+                    visible: !root.backendOnline
+                    Layout.preferredWidth: offlineBadgeText.implicitWidth
+                        + Style.px(root.width, 16)
+                    Layout.preferredHeight: Style.px(root.width, 22)
+                    radius: height / 2
+                    color: Qt.rgba(0.66, 0.23, 0.23, 0.22)
+                    border.width: 1
+                    border.color: Qt.rgba(0.94, 0.45, 0.45, 0.35)
+
+                    Text {
+                        id: offlineBadgeText
+                        anchors.centerIn: parent
+                        text: "Offline"
+                        color: "#f2a6a6"
+                        font.pixelSize: Style.px(root.width, 11)
+                    }
                 }
 
                 QQC2.Button {

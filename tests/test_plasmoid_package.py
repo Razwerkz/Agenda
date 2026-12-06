@@ -78,6 +78,7 @@ def test_main_qml_auth_wiring_survives_sign_out():
     assert "root.loadState()" in source
     assert "root.sync()" in source
     assert "/api/auth/logout" in source
+    assert 'objectName: "offlineBadge"' in source
 
 
 def test_main_qml_wires_detail_delete_and_day_list():
@@ -164,7 +165,8 @@ def test_install_script_installs_venv_applet_and_service():
     assert "agenda-backend.service" in text
     assert ".config/systemd/user" in text
     assert "systemctl --user daemon-reload" in text
-    assert "systemctl --user enable --now agenda-backend.service" in text
+    assert "systemctl --user enable agenda-backend.service" in text
+    assert "systemctl --user restart agenda-backend.service" in text
     assert "kbuildsycoca6 --noincremental" in text
     assert "sudo" not in text
 

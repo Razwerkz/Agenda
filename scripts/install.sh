@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if (( $# > 0 )); then
+    echo "Usage: $0" >&2
+    exit 2
+fi
+
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_SHARE_DIR="${HOME}/.local/share/agenda"
 VENV="${APP_SHARE_DIR}/venv"
@@ -32,7 +37,10 @@ fi
 mkdir -p "${SYSTEMD_USER_DIR}"
 cp "${REPO_DIR}/systemd/agenda-backend.service" "${SYSTEMD_USER_DIR}/agenda-backend.service"
 systemctl --user daemon-reload
-systemctl --user enable --now agenda-backend.service
+systemctl --user enable agenda-backend.service
+# restart also starts the unit when it was previously inactive, and picks up
+# an upgraded backend on a reinstall.
+systemctl --user restart agenda-backend.service
 
 # --- Refresh the KDE service cache (best effort) --------------------------
 if command -v kbuildsycoca6 >/dev/null 2>&1; then

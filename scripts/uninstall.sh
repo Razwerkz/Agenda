@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if (( $# > 1 )); then
+    echo "Too many arguments." >&2
+    echo "Usage: $0 [--purge]" >&2
+    exit 2
+fi
+
 PLASMOID_ID="com.razwerkz.agenda"
 PLASMOID_DEST="${HOME}/.local/share/plasma/plasmoids/${PLASMOID_ID}"
 APP_SHARE_DIR="${HOME}/.local/share/agenda"

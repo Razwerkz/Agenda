@@ -27,7 +27,8 @@ press **Refresh now** in the gear settings.
 - KDE Plasma 6
 - Python 3.11+ (with `venv` support)
 - KDE Kirigami Addons — provides the `DatePopup` and `TimePicker` controls
-  (`org.kde.kirigamiaddons.dateandtime`) used by the event editor
+  (`org.kde.kirigamiaddons.dateandtime`) used by the event editor. Install your
+  distribution's package (on Arch/CachyOS it is `kirigami-addons`).
 - A systemd user session
 - A Google account with Google Calendar
 
@@ -160,9 +161,10 @@ QML_XHR_ALLOW_FILE_READ=1 /usr/lib/qt6/bin/qmltestrunner -platform offscreen -in
 plasmoidviewer -a package
 ```
 
-`qmllint` may print warnings; treat any errors as failures. For the preview
-command, install the `plasma-sdk` package if `plasmoidviewer` is not
-available.
+`qmllint` may print warnings; treat any errors as failures. The QML runner is
+usually `/usr/lib/qt6/bin/qmltestrunner`; use `qmltestrunner` from `PATH` on
+distributions that install it there. For the preview command, install the
+`plasma-sdk` package if `plasmoidviewer` is not available.
 
 ## Troubleshooting
 
