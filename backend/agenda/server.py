@@ -31,7 +31,9 @@ class AgendaApp:
         self.cache_store = cache_store
         self.calendar_service = calendar_service
         self._cache_lock = threading.Lock()
-        self._sync_lock = threading.Lock()
+        self._sync_condition = threading.Condition()
+        self._syncing = False
+        self._auth_generation = 0
         self.last_error: str | None = None
 
     def get_health(self) -> dict[str, str]:
@@ -57,7 +59,15 @@ class AgendaApp:
     def sync(self) -> dict[str, Any]:
         if self.calendar_service is None:
             raise RuntimeError("Calendar service unavailable")
-        with self._sync_lock:
+        # Serialize syncs, but release the coordination lock before Google I/O
+        # so logout and cache reads never wait on a slow network call.
+        with self._sync_condition:
+            while self._syncing:
+                self._sync_condition.wait()
+            self._syncing = True
+        try:
+            with self._cache_lock:
+                generation = self._auth_generation
             try:
                 state = dict(self.calendar_service.fetch_state(date.today()))
             except Exception as exc:
@@ -70,17 +80,37 @@ class AgendaApp:
                     timespec="seconds"
                 )
             with self._cache_lock:
+                if generation != self._auth_generation:
+                    raise RuntimeError("Session changed during sync")
                 self.cache_store.save(state)
             return state
+        finally:
+            with self._sync_condition:
+                self._syncing = False
+                self._sync_condition.notify_all()
 
-    def sign_out(self) -> None:
-        """Clear credentials and cached data without racing an in-flight sync."""
+    def login(self, client_config: dict[str, Any] | None = None) -> bool:
         if self.calendar_service is None:
             raise RuntimeError("Calendar service unavailable")
-        with self._sync_lock:
-            self.calendar_service.sign_out()
+        authenticated = self.calendar_service.run_oauth_login(client_config)
+        if authenticated:
+            # A different account may now be active; never let old cached
+            # data or a sync started under the previous token survive.
             with self._cache_lock:
+                self._auth_generation += 1
                 self.cache_store.clear()
+        return authenticated
+
+    def sign_out(self) -> None:
+        """Clear credentials and cached data without waiting for a sync."""
+        if self.calendar_service is None:
+            raise RuntimeError("Calendar service unavailable")
+        # No sync can start between clearing the token and clearing the cache,
+        # and any sync already fetching will discard its stale result.
+        with self._cache_lock:
+            self.calendar_service.sign_out()
+            self._auth_generation += 1
+            self.cache_store.clear()
 
 
 class _AgendaHandler(BaseHTTPRequestHandler):
@@ -162,9 +192,7 @@ class _AgendaHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "client_config must be an object"})
                 return
             try:
-                authenticated = self.app.calendar_service.run_oauth_login(
-                    client_config
-                )
+                authenticated = self.app.login(client_config)
             except Exception as exc:
                 self._send_json(502, {"error": str(exc) or "Login failed"})
                 return

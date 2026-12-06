@@ -221,11 +221,12 @@ PlasmoidItem {
         // not be able to re-apply its signed-in snapshot when it finishes.
         var epoch = sessionEpoch.begin()
         root.isSyncing = false
-        root.authBusy = false
+        root.authBusy = true
         api.request("POST", "/api/auth/logout", {}, function(status, data) {
             if (!sessionEpoch.isCurrent(epoch)) {
                 return
             }
+            root.authBusy = false
             if (status === 200) {
                 root.calendars = []
                 root.events = []

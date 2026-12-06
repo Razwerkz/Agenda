@@ -1,6 +1,7 @@
 import http.client
 import json
 import threading
+import time
 from datetime import date
 from agenda.grid import month_grid_range
 from agenda.server import AgendaApp, make_server
@@ -102,6 +103,21 @@ class FakeCalendarService:
         if self.mutation_error is not None:
             raise self.mutation_error
         self.delete_calls.append((calendar_id, event_id, scope))
+
+
+class BlockingCalendarService(FakeCalendarService):
+    """Holds a sync inside fetch_state until the test releases it."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def fetch_state(self, today):
+        self.fetch_calls.append(today)
+        self.entered.set()
+        self.release.wait(timeout=5)
+        return dict(self.state or {})
 
 
 def test_health_and_default_state(tmp_path):
@@ -237,6 +253,66 @@ def test_sign_out_clears_cached_calendars_and_events(tmp_path):
     # The signed-out grid still receives the current date range and moons.
     assert state["range"]["start"] is not None
     assert state["moon_phases"] != {}
+
+
+def test_sign_out_does_not_wait_for_an_in_flight_sync(tmp_path):
+    cache = CacheStore(tmp_path / "cache.json")
+    fake_service = BlockingCalendarService(state=_sync_state())
+    app = AgendaApp(CredentialStore("test"), cache, fake_service)
+    server, thread = _start(app)
+    result = {}
+
+    def run_sync():
+        result["sync"] = _post(server, "/api/sync", {})
+
+    worker = threading.Thread(target=run_sync)
+    worker.start()
+    try:
+        assert fake_service.entered.wait(2), "sync never reached fetch_state"
+        started = time.monotonic()
+        status, body = _post(server, "/api/auth/logout", {})
+        elapsed = time.monotonic() - started
+
+        assert status == 200
+        assert body == {"authenticated": False}
+        # Logout must not wait for the blocked Google fetch.
+        assert elapsed < 2.0
+
+        fake_service.release.set()
+        worker.join(5)
+        assert not worker.is_alive()
+
+        sync_status, sync_body = result["sync"]
+        assert sync_status == 502
+        assert "Session changed during sync" in sync_body["error"]
+
+        state_status, state = _get(server, "/api/state")
+        assert state_status == 200
+        assert state["events"] == []
+        assert state["calendars"] == []
+    finally:
+        fake_service.release.set()
+        worker.join(5)
+        server.shutdown(); thread.join()
+
+
+def test_login_clears_the_previous_cache(tmp_path):
+    cache = CacheStore(tmp_path / "cache.json")
+    cache.save(_sync_state())
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(CredentialStore("test"), cache, fake_service)
+    server, thread = _start(app)
+    try:
+        status, body = _post(server, "/api/auth/login", {})
+        state_status, state = _get(server, "/api/state")
+    finally:
+        server.shutdown(); thread.join()
+
+    assert status == 200
+    assert body == {"authenticated": True}
+    assert state_status == 200
+    assert state["events"] == []
+    assert state["calendars"] == []
 
 
 def test_post_auth_login_failure_returns_502(tmp_path):
