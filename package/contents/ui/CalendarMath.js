@@ -183,6 +183,35 @@ function laneBudget(cellHeight) {
     return { bars: 1, chips: 1 }
 }
 
+// Calendar visibility is expressed as the set of hidden calendar ids, so a
+// newly added calendar is visible without any extra configuration.
+function filterVisibleEvents(events, hiddenCalendarIds) {
+    var source = events || []
+    var hidden = {}
+    var ids = hiddenCalendarIds || []
+    for (var i = 0; i < ids.length; i++) {
+        hidden[ids[i]] = true
+    }
+    var visible = []
+    for (var j = 0; j < source.length; j++) {
+        var event = source[j]
+        if (event && !hidden[event.calendarId]) {
+            visible.push(event)
+        }
+    }
+    return visible
+}
+
+// The backend can also be asked not to hammer Google: never schedule more
+// often than once a minute, and fall back to the default for bad values.
+function syncIntervalMillis(seconds) {
+    var value = Number(seconds)
+    if (!isFinite(value)) {
+        value = 900
+    }
+    return Math.max(60, value) * 1000
+}
+
 function layoutWeek(weekStart, events, budget) {
     var start = atMidnight(weekStart)
     var end = addDays(start, 6)

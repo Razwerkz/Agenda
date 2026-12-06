@@ -7,6 +7,9 @@ import "../../package/contents/ui/CalendarMath.js" as CalendarMath
 TestCase {
     id: testCase
     name: "Agenda"
+    // Room for the settings card, which centers on the test window.
+    width: 1000
+    height: 800
     when: windowShown
     // qmltestrunner leaves the TestCase hidden; show it so effective
     // visibility and real mouse clicks behave like the running widget.
@@ -20,6 +23,32 @@ TestCase {
     Component {
         id: weekRowComponent
         WeekRow {}
+    }
+
+    Component {
+        id: settingsOverlayComponent
+
+        SettingsOverlay {
+            width: 900
+            height: 600
+            auth: true
+            accountLabel: "personal@example.com"
+            backendOnline: true
+            busy: false
+        }
+    }
+
+    Component {
+        id: toggleCaptureComponent
+
+        Connections {
+            property string lastId: ""
+            property bool lastVisible: true
+            function onCalendarToggled(calendarId, visible) {
+                lastId = calendarId
+                lastVisible = visible
+            }
+        }
     }
 
     function test_header_is_exact() {
@@ -300,5 +329,66 @@ TestCase {
     function test_wide_short_rows_never_hide_events() {
         verifyWideShortRow(1834, 68.5)
         verifyWideShortRow(1834, 82)
+    }
+
+    function test_hidden_calendar_filters_events() {
+        const events = [
+            { id: "e1", calendarId: "c1" },
+            { id: "e2", calendarId: "c2" }
+        ]
+        const visible = CalendarMath.filterVisibleEvents(events, ["c2"])
+        compare(visible.length, 1)
+        compare(visible[0].id, "e1")
+    }
+
+    function test_sync_interval_is_fifteen_minutes() {
+        compare(CalendarMath.syncIntervalMillis(900), 900000)
+        compare(CalendarMath.syncIntervalMillis(30), 60000)
+        compare(CalendarMath.syncIntervalMillis(NaN), 900000)
+    }
+
+    function test_settings_calendar_toggle_emits() {
+        const overlay = createTemporaryObject(settingsOverlayComponent, testCase, {
+            calendars: [
+                { id: "c1", summary: "Personal", backgroundColor: "#039be5", readOnly: false },
+                { id: "c2", summary: "Work", backgroundColor: "#8e24aa", readOnly: false }
+            ],
+            hiddenCalendarIds: []
+        })
+        verify(overlay !== null)
+        const capture = createTemporaryObject(toggleCaptureComponent, testCase, { target: overlay })
+        verify(capture !== null)
+        const check = findChild(overlay, "calendarCheck_c1")
+        verify(check !== null)
+        wait(20)
+        mouseClick(check)
+        compare(capture.lastId, "c1")
+        compare(capture.lastVisible, false)
+    }
+
+    function test_main_shell_wires_live_state_and_endpoints() {
+        // main.qml is a PlasmoidItem and cannot be instantiated by
+        // qmltestrunner, so guard the wiring at the source level. Local file
+        // reads are disabled by default in Qt 6; enable QML_XHR_ALLOW_FILE_READ
+        // to run this check instead of skipping it.
+        const url = Qt.resolvedUrl("../../package/contents/ui/main.qml")
+        let source = ""
+        try {
+            const xhr = new XMLHttpRequest()
+            xhr.open("GET", url, false)
+            xhr.send()
+            source = xhr.responseText
+        } catch (error) {
+            source = ""
+        }
+        if (source === "") {
+            skip("local QML file reads disabled (set QML_XHR_ALLOW_FILE_READ=1)")
+        }
+        verify(source.indexOf("events: root.visibleEvents") !== -1)
+        verify(source.indexOf("calendarMap: root.calendarMap") !== -1)
+        verify(source.indexOf("/api/state") !== -1)
+        verify(source.indexOf("/api/sync") !== -1)
+        verify(source.indexOf("/api/auth/login") !== -1)
+        verify(source.indexOf("/api/auth/logout") !== -1)
     }
 }
