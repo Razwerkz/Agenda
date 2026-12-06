@@ -187,6 +187,7 @@ Item {
                         QQC2.Button {
                             objectName: "signOutButton"
                             text: "Sign out"
+                            enabled: !root.busy
                             onClicked: root.signOutRequested()
                         }
                     }

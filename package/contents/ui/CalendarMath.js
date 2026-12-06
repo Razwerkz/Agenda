@@ -166,6 +166,58 @@ function eventSummary(event) {
     return event && event.summary ? ("" + event.summary) : ""
 }
 
+// Recurrence detection is shared by delete (and, later, save) so a series
+// instance and a series master always offer the same scope prompt.
+function needsScopePrompt(event) {
+    if (!event) {
+        return false
+    }
+    if (event.recurringEventId) {
+        return true
+    }
+    return !!(event.recurrence && event.recurrence.length > 0)
+}
+
+// Every event overlapping the local day, including all-day spans and timed
+// events that cross midnight. Bars/all-day events come first, then timed
+// events; each group sorts by start and then title.
+function eventOverlapsDay(event, date) {
+    var start = eventStartDay(event)
+    var end = eventEndDay(event)
+    if (!start || !end) {
+        return false
+    }
+    var day = atMidnight(date)
+    return daysBetween(start, day) >= 0 && daysBetween(day, end) >= 0
+}
+
+function eventsForDay(events, date) {
+    var source = events || []
+    var result = []
+    for (var i = 0; i < source.length; i++) {
+        if (eventOverlapsDay(source[i], date)) {
+            result.push(source[i])
+        }
+    }
+
+    result.sort(function (a, b) {
+        var aSpanning = isSpanning(a)
+        var bSpanning = isSpanning(b)
+        if (aSpanning !== bSpanning) {
+            return aSpanning ? -1 : 1
+        }
+        var aStart = eventStartMillis(a)
+        var bStart = eventStartMillis(b)
+        if (aStart !== bStart) {
+            return aStart - bStart
+        }
+        var aSummary = eventSummary(a).toLowerCase()
+        var bSummary = eventSummary(b).toLowerCase()
+        return aSummary < bSummary ? -1 : (aSummary > bSummary ? 1 : 0)
+    })
+    return result
+}
+
 // The target-size week row is roughly 130-150 px tall. Two bar lanes and
 // three chip lanes fit from 120 px upward; smaller rows fall back to the
 // minimum one lane each (with a two-chip step in between).

@@ -54,6 +54,24 @@ PlasmoidItem {
     // the overlay is transient, calendar visibility is the persisted setting.
     property bool settingsOpen: false
 
+    property var selectedEvent: null
+    property var selectedCalendar: null
+    property real eventAnchorX: 0
+    property real eventAnchorY: 0
+
+    property bool dayListOpen: false
+    property date dayListDate: new Date()
+    property var dayListEvents: []
+    property real dayListAnchorX: 0
+    property real dayListAnchorY: 0
+
+    property bool deleteConfirmOpen: false
+    property var deleteTarget: null
+    property bool deleteBusy: false
+    property string toastText: ""
+
+    property bool signOutConfirmOpen: false
+
     ApiClient {
         id: api
         port: Plasmoid.configuration.port || 49153
@@ -170,6 +188,69 @@ PlasmoidItem {
 
     function openSettings() {
         root.settingsOpen = true
+    }
+
+    function mapAnchor(anchorItem) {
+        var point = { x: 0, y: 0 }
+        if (anchorItem && typeof anchorItem.mapToItem === "function") {
+            var mapped = anchorItem.mapToItem(shell, 0, 0)
+            point.x = mapped.x
+            point.y = mapped.y
+        }
+        return point
+    }
+
+    function openEventDetail(event, anchorItem) {
+        if (!event) {
+            return
+        }
+        var point = root.mapAnchor(anchorItem)
+        root.selectedEvent = event
+        root.selectedCalendar = root.calendarMap[event.calendarId] || null
+        root.eventAnchorX = point.x
+        root.eventAnchorY = point.y
+    }
+
+    function closeEventDetail() {
+        root.selectedEvent = null
+        root.selectedCalendar = null
+    }
+
+    function requestDelete(event) {
+        if (!event) {
+            return
+        }
+        root.deleteTarget = event
+        root.deleteBusy = false
+        deleteDialog.selectedScope = "single"
+        root.deleteConfirmOpen = true
+    }
+
+    function confirmDelete(event, scope) {
+        if (!event || root.deleteBusy) {
+            return
+        }
+        root.deleteBusy = true
+
+        var calendarId = event.calendarId ? "" + event.calendarId : ""
+        var eventId = event.id ? "" + event.id : ""
+        var path = "/api/events/" + encodeURIComponent(calendarId)
+                + "/" + encodeURIComponent(eventId)
+
+        api.request("DELETE", path, { scope: scope || "single" }, function (status, data) {
+            root.deleteBusy = false
+            root.deleteConfirmOpen = false
+            root.deleteTarget = null
+            if (status === 200) {
+                root.closeEventDetail()
+                root.sync()
+            } else {
+                // Keep the detail card open so the user can retry; the
+                // event itself has not changed on Google.
+                root.toastText = (data && data.error) ? "" + data.error : "Delete failed"
+                toastTimer.restart()
+            }
+        }, 60000)
     }
 
     function signIn(clientConfigText) {
@@ -299,7 +380,14 @@ PlasmoidItem {
         }
     }
 
+    Timer {
+        id: toastTimer
+        interval: 6000
+        onTriggered: root.toastText = ""
+    }
+
     fullRepresentation: Item {
+        id: shell
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: Style.px(root.width, 32)
@@ -370,15 +458,16 @@ PlasmoidItem {
                 calendarMap: root.calendarMap
 
                 onEventClicked: function (event, anchorItem) {
-                    // Task 11 replaces this placeholder with the detail card.
-                    console.log("Agenda event clicked:",
-                                event ? event.id : "",
-                                event ? event.summary : "")
+                    root.openEventDetail(event, anchorItem)
                 }
 
                 onMoreClicked: function (date, anchorItem) {
-                    // Task 11 replaces this placeholder with the day list.
-                    console.log("Agenda more clicked:", Format.isoDate(date))
+                    var point = root.mapAnchor(anchorItem)
+                    root.dayListDate = date
+                    root.dayListEvents = CalendarMath.eventsForDay(root.visibleEvents, date)
+                    root.dayListAnchorX = point.x
+                    root.dayListAnchorY = point.y
+                    root.dayListOpen = true
                 }
             }
         }
@@ -400,12 +489,123 @@ PlasmoidItem {
             onSignInRequested: function (clientConfigText) {
                 root.signIn(clientConfigText)
             }
-            onSignOutRequested: root.signOut()
+            onSignOutRequested: root.signOutConfirmOpen = true
             onRefreshRequested: root.refreshNow()
             onCalendarToggled: function (calendarId, visible) {
                 root.toggleCalendar(calendarId, visible)
             }
             onClosed: root.settingsOpen = false
+        }
+
+        DayEventsList {
+            id: dayList
+            z: 140
+            visible: root.dayListOpen
+            date: root.dayListDate
+            events: root.dayListEvents
+            calendarMap: root.calendarMap
+            anchorX: root.dayListAnchorX
+            anchorY: root.dayListAnchorY
+
+            onEventClicked: function (event, anchorItem) {
+                root.openEventDetail(event, anchorItem)
+                root.dayListOpen = false
+            }
+            onClosed: root.dayListOpen = false
+        }
+
+        EventDetailCard {
+            id: eventDetail
+            z: 150
+            visible: root.selectedEvent !== null
+            event: root.selectedEvent
+            calendar: root.selectedCalendar
+            readOnly: root.selectedEvent
+                ? (root.selectedEvent.readOnly === true
+                   || (root.selectedCalendar && root.selectedCalendar.readOnly === true))
+                : false
+            anchorX: root.eventAnchorX
+            anchorY: root.eventAnchorY
+
+            onEditRequested: {
+                // Task 12 replaces this with the event editor.
+                console.log("Agenda edit requested:",
+                            root.selectedEvent ? root.selectedEvent.id : "")
+            }
+            onDeleteRequested: root.requestDelete(root.selectedEvent)
+            onClosed: root.closeEventDetail()
+        }
+
+        ConfirmDialog {
+            id: deleteDialog
+            z: 300
+            visible: root.deleteConfirmOpen
+            title: root.deleteTarget
+                ? 'Delete "' + (root.deleteTarget.summary || "(No title)") + '"?'
+                : "Delete event?"
+            message: root.deleteTarget && CalendarMath.needsScopePrompt(root.deleteTarget)
+                ? "This event repeats. Choose which events to delete."
+                : "This cannot be undone."
+            confirmText: "Delete"
+            destructive: true
+            scopeChoices: root.deleteTarget
+                ? CalendarMath.needsScopePrompt(root.deleteTarget) : false
+            busy: root.deleteBusy
+
+            onAccepted: function (scope) {
+                root.confirmDelete(root.deleteTarget, scope)
+            }
+            onRejected: {
+                root.deleteConfirmOpen = false
+                root.deleteTarget = null
+            }
+        }
+
+        ConfirmDialog {
+            id: signOutDialog
+            z: 310
+            visible: root.signOutConfirmOpen
+            title: "Sign out of Google Calendar?"
+            message: "Cached events will be removed. You can sign in again at any time."
+            confirmText: "Sign out"
+            destructive: true
+            scopeChoices: false
+            busy: root.authBusy
+
+            onAccepted: function (scope) {
+                root.signOutConfirmOpen = false
+                root.signOut()
+            }
+            onRejected: root.signOutConfirmOpen = false
+        }
+
+        Rectangle {
+            objectName: "toast"
+            z: 400
+            visible: root.toastText !== ""
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Style.px(shell.width, 24)
+            width: Math.min(Math.max(0, shell.width - Style.px(shell.width, 64)),
+                toastLabel.implicitWidth + Style.px(shell.width, 32))
+            height: Style.px(shell.width, 36)
+            radius: Style.px(shell.width, 8)
+            color: Style.glass
+            border.width: 1
+            border.color: Style.glassBorder
+
+            Text {
+                id: toastLabel
+                anchors.fill: parent
+                anchors.leftMargin: Style.px(shell.width, 16)
+                anchors.rightMargin: Style.px(shell.width, 16)
+                text: root.toastText
+                color: Style.white
+                font.pixelSize: Style.px(shell.width, 12)
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+            }
         }
     }
 }

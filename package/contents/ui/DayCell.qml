@@ -140,7 +140,7 @@ Item {
         visible: root.hiddenCount > 0
 
         TapHandler {
-            onTapped: root.moreClicked(root.dayDate, root)
+            onTapped: root.moreClicked(root.dayDate, moreLabel)
         }
     }
 

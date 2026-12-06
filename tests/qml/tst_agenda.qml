@@ -15,6 +15,41 @@ TestCase {
     // visibility and real mouse clicks behave like the running widget.
     visible: true
 
+    SignalSpy {
+        id: acceptedSpy
+        signalName: "accepted"
+    }
+
+    SignalSpy {
+        id: rejectedSpy
+        signalName: "rejected"
+    }
+
+    SignalSpy {
+        id: closedSpy
+        signalName: "closed"
+    }
+
+    SignalSpy {
+        id: eventClickedSpy
+        signalName: "eventClicked"
+    }
+
+    Component {
+        id: detailCardComponent
+        EventDetailCard {}
+    }
+
+    Component {
+        id: confirmDialogComponent
+        ConfirmDialog {}
+    }
+
+    Component {
+        id: dayEventsListComponent
+        DayEventsList {}
+    }
+
     Component {
         id: monthGridComponent
         MonthGrid {}
@@ -386,6 +421,343 @@ TestCase {
         mouseClick(check)
         compare(capture.lastId, "c1")
         compare(capture.lastVisible, false)
+    }
+
+    function timedEvent() {
+        return {
+            id: "e1",
+            calendarId: "c1",
+            summary: "Design review",
+            description: "Discuss the month grid",
+            location: "Room 4",
+            allDay: false,
+            start: { dateTime: "2026-12-02T09:00:00" },
+            end: { dateTime: "2026-12-02T10:30:00" },
+            recurrence: [],
+            recurringEventId: null
+        }
+    }
+
+    function workCalendar() {
+        return {
+            id: "c1",
+            summary: "Work",
+            backgroundColor: "#8e24aa",
+            readOnly: false
+        }
+    }
+
+    function test_event_detail_card_shows_timed_event() {
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            event: timedEvent(),
+            calendar: workCalendar(),
+            readOnly: false,
+            anchorX: 120,
+            anchorY: 140
+        })
+        verify(card !== null)
+
+        compare(findChild(card, "titleText").text, "Design review")
+        compare(findChild(card, "calendarNameText").text, "Work")
+        compare(findChild(card, "dateText").text,
+                "Wednesday - December 02, 2026")
+        compare(findChild(card, "timeText").text, "09:00 – 10:30")
+        compare(findChild(card, "locationText").text, "Room 4")
+        compare(findChild(card, "locationText").visible, true)
+        compare(findChild(card, "descriptionText").text,
+                "Discuss the month grid")
+        compare(findChild(card, "descriptionText").visible, true)
+        compare(findChild(card, "colorDot").color, "#8e24aa")
+        compare(findChild(card, "editButton").visible, true)
+        compare(findChild(card, "deleteButton").visible, true)
+        compare(findChild(card, "readOnlyLabel").visible, false)
+    }
+
+    function test_event_detail_card_all_day_time_is_exact() {
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            event: {
+                id: "a1",
+                calendarId: "c1",
+                summary: "Company holiday",
+                allDay: true,
+                start: { date: "2026-12-02" },
+                end: { date: "2026-12-03" }
+            },
+            calendar: workCalendar()
+        })
+        verify(card !== null)
+        compare(findChild(card, "timeText").text, "All day")
+    }
+
+    function test_event_detail_card_read_only_hides_actions() {
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            event: timedEvent(),
+            calendar: workCalendar(),
+            readOnly: true
+        })
+        verify(card !== null)
+        compare(findChild(card, "editButton").visible, false)
+        compare(findChild(card, "deleteButton").visible, false)
+        compare(findChild(card, "readOnlyLabel").visible, true)
+    }
+
+    function test_event_detail_card_shows_recurrence_summary() {
+        const event = timedEvent()
+        event.recurrenceSummary = "Weekly on Monday"
+        event.recurrence = ["RRULE:FREQ=WEEKLY;BYDAY=MO"]
+        event.recurringEventId = "series-1"
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            event: event,
+            calendar: workCalendar()
+        })
+        verify(card !== null)
+        compare(findChild(card, "recurrenceText").text, "Weekly on Monday")
+        compare(findChild(card, "recurrenceText").visible, true)
+    }
+
+    function test_event_detail_card_closes_once_on_outside_and_escape() {
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            event: timedEvent(),
+            calendar: workCalendar(),
+            anchorX: 300,
+            anchorY: 200
+        })
+        verify(card !== null)
+        closedSpy.target = card
+        closedSpy.clear()
+
+        mouseClick(card, 4, 4)
+        compare(closedSpy.count, 1)
+
+        // Clicking content inside the card must not close it.
+        mouseClick(findChild(card, "titleText"))
+        compare(closedSpy.count, 1)
+
+        card.forceActiveFocus()
+        keyClick(Qt.Key_Escape)
+        compare(closedSpy.count, 2)
+    }
+
+    function test_event_detail_card_clamps_and_flips_inside_widget() {
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            width: 960,
+            height: 600,
+            event: timedEvent(),
+            calendar: workCalendar(),
+            anchorX: 950,
+            anchorY: 590
+        })
+        verify(card !== null)
+        const panel = findChild(card, "eventDetailCard")
+        verify(panel !== null)
+        verify(panel.x >= 0)
+        verify(panel.x + panel.width <= card.width + 0.5)
+        verify(panel.y >= 0)
+        verify(panel.y + panel.height <= card.height + 0.5)
+        // Near the bottom edge the card opens above the clicked event.
+        verify(panel.y + panel.height <= card.anchorY + 0.5)
+    }
+
+    function test_confirm_dialog_ignores_reject_while_busy() {
+        const dialog = createTemporaryObject(confirmDialogComponent, testCase, {
+            title: 'Delete "Design review"?',
+            confirmText: "Delete",
+            destructive: true,
+            busy: true
+        })
+        verify(dialog !== null)
+        rejectedSpy.target = dialog
+        rejectedSpy.clear()
+
+        mouseClick(dialog, 4, 4)
+        mouseClick(findChild(dialog, "cancelButton"))
+        keyClick(Qt.Key_Escape)
+        compare(rejectedSpy.count, 0)
+    }
+
+    function test_confirm_dialog_selects_all_scope() {
+        const dialog = createTemporaryObject(confirmDialogComponent, testCase, {
+            title: 'Delete "Design review"?',
+            confirmText: "Delete",
+            destructive: true,
+            scopeChoices: true
+        })
+        verify(dialog !== null)
+        compare(dialog.selectedScope, "single")
+
+        acceptedSpy.target = dialog
+        acceptedSpy.clear()
+
+        const all = findChild(dialog, "scopeAll")
+        verify(all !== null)
+        mouseClick(all)
+        compare(dialog.selectedScope, "all")
+
+        const confirm = findChild(dialog, "confirmButton")
+        verify(confirm !== null)
+        mouseClick(confirm)
+        compare(acceptedSpy.count, 1)
+        compare(acceptedSpy.signalArguments[0][0], "all")
+    }
+
+    function test_confirm_dialog_hides_scopes_and_accepts_single() {
+        const dialog = createTemporaryObject(confirmDialogComponent, testCase, {
+            title: 'Delete "Design review"?',
+            confirmText: "Delete",
+            destructive: true,
+            scopeChoices: false
+        })
+        verify(dialog !== null)
+        compare(findChild(dialog, "scopeGroup").visible, false)
+
+        acceptedSpy.target = dialog
+        acceptedSpy.clear()
+        rejectedSpy.target = dialog
+        rejectedSpy.clear()
+
+        mouseClick(findChild(dialog, "confirmButton"))
+        compare(acceptedSpy.count, 1)
+        compare(acceptedSpy.signalArguments[0][0], "single")
+
+        mouseClick(findChild(dialog, "cancelButton"))
+        compare(rejectedSpy.count, 1)
+    }
+
+    function test_events_for_day_all_day_end_is_exclusive() {
+        const events = [{
+            id: "all",
+            summary: "Holiday",
+            allDay: true,
+            start: { date: "2026-12-04" },
+            end: { date: "2026-12-07" },
+            calendarId: "c1"
+        }]
+        compare(CalendarMath.eventsForDay(events, new Date(2026, 11, 4)).length, 1)
+        compare(CalendarMath.eventsForDay(events, new Date(2026, 11, 6)).length, 1)
+        compare(CalendarMath.eventsForDay(events, new Date(2026, 11, 7)).length, 0)
+    }
+
+    function test_events_for_day_includes_timed_overnight() {
+        const events = [{
+            id: "night",
+            summary: "Late deploy",
+            allDay: false,
+            start: { dateTime: "2026-12-02T22:00:00" },
+            end: { dateTime: "2026-12-03T01:00:00" },
+            calendarId: "c1"
+        }]
+        const dec2 = CalendarMath.eventsForDay(events, new Date(2026, 11, 2))
+        const dec3 = CalendarMath.eventsForDay(events, new Date(2026, 11, 3))
+        const dec4 = CalendarMath.eventsForDay(events, new Date(2026, 11, 4))
+        compare(dec2.length, 1)
+        compare(dec2[0].id, "night")
+        compare(dec3.length, 1)
+        compare(dec3[0].id, "night")
+        compare(dec4.length, 0)
+    }
+
+    function test_events_for_day_sorts_spans_before_timed() {
+        const events = [
+            {
+                id: "timed",
+                summary: "Standup",
+                allDay: false,
+                start: { dateTime: "2026-12-02T08:00:00" },
+                end: { dateTime: "2026-12-02T08:30:00" },
+                calendarId: "c1"
+            },
+            {
+                id: "span",
+                summary: "Conference",
+                allDay: true,
+                start: { date: "2026-12-02" },
+                end: { date: "2026-12-04" },
+                calendarId: "c1"
+            },
+            {
+                id: "later",
+                summary: "Lunch",
+                allDay: false,
+                start: { dateTime: "2026-12-02T12:00:00" },
+                end: { dateTime: "2026-12-02T13:00:00" },
+                calendarId: "c1"
+            },
+            {
+                id: "other-day",
+                summary: "Elsewhere",
+                allDay: false,
+                start: { dateTime: "2026-12-05T09:00:00" },
+                end: { dateTime: "2026-12-05T10:00:00" },
+                calendarId: "c1"
+            }
+        ]
+        const result = CalendarMath.eventsForDay(events, new Date(2026, 11, 2))
+        compare(result.length, 3)
+        compare(result[0].id, "span")
+        compare(result[1].id, "timed")
+        compare(result[2].id, "later")
+    }
+
+    function test_day_events_list_shows_every_event_and_emits() {
+        const events = [
+            {
+                id: "all",
+                summary: "All day",
+                allDay: true,
+                start: { date: "2026-12-02" },
+                end: { date: "2026-12-03" },
+                calendarId: "c1"
+            },
+            {
+                id: "t1",
+                summary: "Morning",
+                allDay: false,
+                start: { dateTime: "2026-12-02T09:00:00" },
+                end: { dateTime: "2026-12-02T10:00:00" },
+                calendarId: "c1"
+            },
+            {
+                id: "t2",
+                summary: "Afternoon",
+                allDay: false,
+                start: { dateTime: "2026-12-02T14:00:00" },
+                end: { dateTime: "2026-12-02T15:00:00" },
+                calendarId: "c1"
+            },
+            {
+                id: "other",
+                summary: "Other day",
+                allDay: false,
+                start: { dateTime: "2026-12-05T09:00:00" },
+                end: { dateTime: "2026-12-05T10:00:00" },
+                calendarId: "c1"
+            }
+        ]
+        const list = createTemporaryObject(dayEventsListComponent, testCase, {
+            date: new Date(2026, 11, 2),
+            events: events,
+            calendarMap: {
+                c1: { summary: "Work", backgroundColor: "#039be5" }
+            },
+            anchorX: 260,
+            anchorY: 220
+        })
+        verify(list !== null)
+        compare(list.dayEvents.length, 3)
+        const row0 = findChild(list, "dayListRow0")
+        const row1 = findChild(list, "dayListRow1")
+        const row2 = findChild(list, "dayListRow2")
+        verify(row0 !== null)
+        verify(row1 !== null)
+        verify(row2 !== null)
+        verify(findChild(list, "dayListRow3") === null)
+
+        eventClickedSpy.target = list
+        eventClickedSpy.clear()
+        mouseClick(row1)
+        compare(eventClickedSpy.count, 1)
+        compare(eventClickedSpy.signalArguments[0][0].id, "t1")
+        compare(eventClickedSpy.signalArguments[0][1].objectName, "dayListRow1")
     }
 
     function test_main_shell_wires_live_state_and_endpoints() {

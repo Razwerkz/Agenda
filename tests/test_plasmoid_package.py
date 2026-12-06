@@ -20,6 +20,9 @@ REQUIRED_FILES = [
     PACKAGE / "contents" / "ui" / "MoonIcon.qml",
     PACKAGE / "contents" / "ui" / "SettingsOverlay.qml",
     PACKAGE / "contents" / "ui" / "SessionEpoch.qml",
+    PACKAGE / "contents" / "ui" / "EventDetailCard.qml",
+    PACKAGE / "contents" / "ui" / "ConfirmDialog.qml",
+    PACKAGE / "contents" / "ui" / "DayEventsList.qml",
 ]
 
 
@@ -73,6 +76,27 @@ def test_main_qml_auth_wiring_survives_sign_out():
     assert "root.loadState()" in source
     assert "root.sync()" in source
     assert "/api/auth/logout" in source
+
+
+def test_main_qml_wires_detail_delete_and_day_list():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "EventDetailCard {" in source
+    assert "DayEventsList {" in source
+    assert "ConfirmDialog {" in source
+    assert "openEventDetail" in source
+    assert "CalendarMath.eventsForDay(root.visibleEvents, date)" in source
+    assert "CalendarMath.needsScopePrompt" in source
+    assert "/api/events/" in source
+    assert "encodeURIComponent(calendarId)" in source
+    assert "encodeURIComponent(eventId)" in source
+    assert "onSignOutRequested: root.signOutConfirmOpen = true" in source
+
+    dialog = (PACKAGE / "contents" / "ui" / "ConfirmDialog.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "This and following events" in dialog
+    assert "All events" in dialog
+    assert "scopeChoices" in dialog
 
 
 def _config_entries(path: Path) -> dict[str, tuple[str, str]]:
