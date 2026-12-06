@@ -99,13 +99,15 @@ Item {
         return Format.time(start) + " – " + Format.time(end)
     }
     readonly property string recurrenceText: {
-        if (!root.event) {
+        if (!root.event || !CalendarMath.needsScopePrompt(root.event)) {
+            // The backend sets recurrenceSummary to "Does not repeat" for
+            // plain events; the design only shows the line when it repeats.
             return ""
         }
         if (root.event.recurrenceSummary) {
             return "" + root.event.recurrenceSummary
         }
-        return CalendarMath.needsScopePrompt(root.event) ? "Repeats" : ""
+        return "Repeats"
     }
     readonly property string locationText: root.event && root.event.location
         ? "" + root.event.location : ""
@@ -241,6 +243,8 @@ Item {
                 color: Style.muted
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
             }
 
             Flickable {
@@ -279,10 +283,31 @@ Item {
                 }
 
                 QQC2.Button {
+                    id: deleteButton
                     objectName: "deleteButton"
                     text: "Delete"
+                    flat: true
                     visible: !root.readOnly
                     onClicked: root.deleteRequested()
+
+                    background: Rectangle {
+                        implicitWidth: Style.px(root.scaleWidth, 64)
+                        implicitHeight: Style.px(root.scaleWidth, 28)
+                        radius: Style.px(root.scaleWidth, 6)
+                        color: deleteButton.hovered
+                            ? Qt.rgba(0.66, 0.23, 0.23, 0.25) : "transparent"
+                        border.width: 1
+                        border.color: Qt.rgba(0.94, 0.45, 0.45, 0.35)
+                    }
+
+                    contentItem: Text {
+                        text: "Delete"
+                        color: "#f2a6a6"
+                        font.pixelSize: Style.px(root.scaleWidth, 12)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
                 }
 
                 Text {
@@ -296,7 +321,11 @@ Item {
         }
     }
 
-    Keys.onEscapePressed: root.requestClose()
+    Keys.onEscapePressed: {
+        if (root.visible) {
+            root.requestClose()
+        }
+    }
 
     Component.onCompleted: root.forceActiveFocus()
     onVisibleChanged: {

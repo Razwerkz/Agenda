@@ -434,6 +434,7 @@ TestCase {
             start: { dateTime: "2026-12-02T09:00:00" },
             end: { dateTime: "2026-12-02T10:30:00" },
             recurrence: [],
+            recurrenceSummary: "Does not repeat",
             recurringEventId: null
         }
     }
@@ -471,6 +472,9 @@ TestCase {
         compare(findChild(card, "editButton").visible, true)
         compare(findChild(card, "deleteButton").visible, true)
         compare(findChild(card, "readOnlyLabel").visible, false)
+        // Backend-shaped plain events carry "Does not repeat"; hide the line.
+        compare(findChild(card, "recurrenceText").text, "")
+        compare(findChild(card, "recurrenceText").visible, false)
     }
 
     function test_event_detail_card_all_day_time_is_exact() {
@@ -542,7 +546,8 @@ TestCase {
         const event = timedEvent()
         event.summary = "A very long event title that should wrap across several lines "
                 + "without pushing the action buttons outside the card"
-        event.location = "Building 7, Floor 12, Room 1204, East Campus"
+        event.location = "Building 7, Floor 12, Room 1204, East Campus, "
+                + "near the north entrance by the reception desk, ".repeat(40)
         event.description = "Preparing the month grid, reviewing overflow behavior, "
                 + "checking recurrence scopes, and confirming the detail card remains "
                 + "usable with a long description at the minimum supported widget size. "
@@ -595,11 +600,16 @@ TestCase {
         verify(dialog !== null)
         rejectedSpy.target = dialog
         rejectedSpy.clear()
+        acceptedSpy.target = dialog
+        acceptedSpy.clear()
 
         mouseClick(dialog, 4, 4)
         mouseClick(findChild(dialog, "cancelButton"))
         keyClick(Qt.Key_Escape)
         compare(rejectedSpy.count, 0)
+
+        dialog.accept()
+        compare(acceptedSpy.count, 0)
     }
 
     function test_confirm_dialog_selects_all_scope() {

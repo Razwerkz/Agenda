@@ -238,7 +238,11 @@ Item {
         }
     }
 
-    Keys.onEscapePressed: root.requestClose()
+    Keys.onEscapePressed: {
+        if (root.visible) {
+            root.requestClose()
+        }
+    }
 
     Component.onCompleted: root.forceActiveFocus()
     onVisibleChanged: {

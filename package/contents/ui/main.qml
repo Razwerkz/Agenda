@@ -107,6 +107,35 @@ PlasmoidItem {
 
         root.lastSync = data.last_sync ? "" + data.last_sync : ""
         root.lastError = data.last_error ? "" + data.last_error : ""
+
+        // Keep an open detail card/day list consistent with freshly synced
+        // events instead of showing the object captured at click time.
+        if (root.selectedEvent) {
+            var updated = null
+            var all = root.events || []
+            for (var j = 0; j < all.length; j++) {
+                var candidate = all[j]
+                if (candidate && candidate.id === root.selectedEvent.id
+                        && candidate.calendarId === root.selectedEvent.calendarId) {
+                    updated = candidate
+                    break
+                }
+            }
+            if (updated) {
+                root.selectedEvent = updated
+                root.selectedCalendar = root.calendarMap[updated.calendarId] || null
+            } else {
+                root.closeEventDetail()
+            }
+        }
+        if (root.dayListOpen) {
+            var nextDayEvents = CalendarMath.eventsForDay(root.visibleEvents,
+                                                          root.dayListDate)
+            root.dayListEvents = nextDayEvents
+            if (nextDayEvents.length === 0) {
+                root.dayListOpen = false
+            }
+        }
     }
 
     function loadState() {
@@ -249,6 +278,7 @@ PlasmoidItem {
                 // event itself has not changed on Google.
                 root.toastText = (data && data.error) ? "" + data.error : "Delete failed"
                 toastTimer.restart()
+                eventDetail.forceActiveFocus()
             }
         }, 60000)
     }
@@ -558,6 +588,7 @@ PlasmoidItem {
             onRejected: {
                 root.deleteConfirmOpen = false
                 root.deleteTarget = null
+                eventDetail.forceActiveFocus()
             }
         }
 

@@ -330,6 +330,24 @@ def test_normalize_event_defaults_missing_strings_and_fields():
     assert event["readOnly"] is False
 
 
+def test_normalize_event_master_keeps_its_own_recurrence():
+    calendar = normalize_calendar({"id": "c1", "accessRole": "owner"})
+    event = normalize_event(
+        {
+            "id": "master",
+            "start": {"date": "2026-12-01"},
+            "end": {"date": "2026-12-02"},
+            "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=TU"],
+        },
+        calendar,
+        None,
+    )
+    assert event["recurringEventId"] is None
+    assert event["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=TU"]
+    assert event["recurrenceSpec"]["frequency"] == "WEEKLY"
+    assert event["recurrenceSummary"] == "Weekly on Tuesday"
+
+
 def _event_payload(**overrides):
     payload = {
         "summary": "Holiday Market",

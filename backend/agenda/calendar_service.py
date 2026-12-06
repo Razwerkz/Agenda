@@ -67,7 +67,8 @@ def normalize_event(
 
     recurring_id = raw.get("recurringEventId")
     recurring_event_id = str(recurring_id) if recurring_id else None
-    recurrence: list[str] = []
+    # Instances inherit the master's rule; a master carries its own.
+    recurrence = [str(line) for line in (raw.get("recurrence") or [])]
     if recurring_event_id and master:
         recurrence = [str(line) for line in (master.get("recurrence") or [])]
 

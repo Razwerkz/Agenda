@@ -33,6 +33,9 @@ Item {
         contentColumn.implicitHeight + root.padding * 2, root.height - root.margin * 2))
 
     function accept() {
+        if (root.busy) {
+            return
+        }
         root.accepted(root.scopeChoices ? (root.selectedScope || "single") : "single")
     }
 
@@ -100,6 +103,8 @@ Item {
                 font.pixelSize: Style.px(root.scaleWidth, 17)
                 font.weight: Font.DemiBold
                 wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
             }
 
             Text {
@@ -110,6 +115,8 @@ Item {
                 color: Style.muted
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 wrapMode: Text.WordWrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
             }
 
             Column {
@@ -192,6 +199,7 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
+                            enabled: !root.busy
                             onClicked: root.selectedScope = modelData.value
                         }
                     }
@@ -243,7 +251,11 @@ Item {
         }
     }
 
-    Keys.onEscapePressed: root.reject()
+    Keys.onEscapePressed: {
+        if (root.visible) {
+            root.reject()
+        }
+    }
 
     Component.onCompleted: root.forceActiveFocus()
     onVisibleChanged: {
