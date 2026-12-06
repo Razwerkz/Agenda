@@ -571,7 +571,7 @@ Item {
                 }
 
                 Text {
-                    text: "Agenda 0.1.0"
+                    text: "Agenda 0.2.0"
                     color: theme.foreground
                     font.pixelSize: 13
                 }

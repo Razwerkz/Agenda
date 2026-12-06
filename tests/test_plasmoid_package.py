@@ -44,7 +44,7 @@ def test_metadata_contract():
     assert plugin["Category"] == "Office"
     assert plugin["Icon"] == "view-calendar"
     assert plugin["License"] == "MIT"
-    assert plugin["Version"] == "0.1.0"
+    assert plugin["Version"] == "0.2.0"
     assert "Google Calendar" in plugin["Description"]
     assert "month" in plugin["Description"].lower()
     assert metadata["X-Plasma-API-Minimum-Version"] == "6.0"
@@ -242,6 +242,22 @@ def _config_entries(path: Path) -> dict[str, tuple[str, str]]:
             (default.text or "") if default is not None else "",
         )
     return entries
+
+
+def test_release_versions_are_consistent():
+    metadata = json.loads((PACKAGE / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["KPlugin"]["Version"] == "0.2.0"
+    assert 'version = "0.2.0"' in (ROOT / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    assert '__version__ = "0.2.0"' in (
+        ROOT / "backend" / "agenda" / "__init__.py"
+    ).read_text(encoding="utf-8")
+    settings = (PACKAGE / "contents" / "ui" / "SettingsOverlay.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "Agenda 0.2.0" in settings
+    assert (ROOT / "CHANGELOG.md").is_file()
 
 
 def test_config_contract():
