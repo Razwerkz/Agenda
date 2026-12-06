@@ -265,41 +265,6 @@ function syncIntervalMillis(seconds) {
     return Math.max(60, value) * 1000
 }
 
-// Count the bar and per-day chip demand for a week. WeekRow uses this to
-// hand unused chip lanes back to all-day bars (for example when calendars
-// with timed events are disabled).
-function weekDemand(weekStart, events) {
-    var start = atMidnight(weekStart)
-    var end = addDays(start, 6)
-    var source = events || []
-    var bars = 0
-    var chips = [0, 0, 0, 0, 0, 0, 0]
-    for (var i = 0; i < source.length; i++) {
-        var event = source[i]
-        var eventStart = eventStartDay(event)
-        var eventEnd = eventEndDay(event)
-        if (!eventStart || !eventEnd) {
-            continue
-        }
-        if (daysBetween(eventEnd, start) > 0 || daysBetween(end, eventStart) > 0) {
-            continue
-        }
-        if (isSpanning(event)) {
-            bars++
-        } else {
-            var col = daysBetween(start, eventStart)
-            if (col >= 0 && col <= 6) {
-                chips[col]++
-            }
-        }
-    }
-    var maxChips = 0
-    for (var j = 0; j < chips.length; j++) {
-        maxChips = Math.max(maxChips, chips[j])
-    }
-    return { bars: bars, maxChips: maxChips }
-}
-
 function layoutWeek(weekStart, events, budget) {
     var start = atMidnight(weekStart)
     var end = addDays(start, 6)
@@ -357,17 +322,42 @@ function layoutWeek(weekStart, events, budget) {
         return aSummary < bSummary ? -1 : (aSummary > bSummary ? 1 : 0)
     })
 
+    // Pack bars into the lowest lane that is free on every day they cover.
+    // A bar must not reserve a lane on days outside its span, otherwise later
+    // events on those days appear to stair-step downward.
+    var lanesByDay = [[], [], [], [], [], [], []]
     var bars = []
     var hiddenBars = []
+    var barLaneCount = 0
     for (i = 0; i < barCandidates.length; i++) {
-        var bar = {
-            event: barCandidates[i].event,
-            col: barCandidates[i].col,
-            span: barCandidates[i].span,
-            lane: bars.length
+        var candidate = barCandidates[i]
+        var lane = 0
+        while (true) {
+            var free = true
+            for (var day = candidate.col; day < candidate.col + candidate.span; day++) {
+                if (lanesByDay[day].indexOf(lane) !== -1) {
+                    free = false
+                    break
+                }
+            }
+            if (free) {
+                break
+            }
+            lane++
         }
-        if (i < barBudget) {
+        var bar = {
+            event: candidate.event,
+            col: candidate.col,
+            span: candidate.span,
+            lane: lane
+        }
+        if (lane < barBudget) {
+            for (var occupiedDay = candidate.col;
+                    occupiedDay < candidate.col + candidate.span; occupiedDay++) {
+                lanesByDay[occupiedDay].push(lane)
+            }
             bars.push(bar)
+            barLaneCount = Math.max(barLaneCount, lane + 1)
         } else {
             hiddenBars.push(bar)
         }
@@ -410,5 +400,5 @@ function layoutWeek(weekStart, events, budget) {
         })
     }
 
-    return { bars: bars, days: days }
+    return { bars: bars, days: days, barLaneCount: barLaneCount }
 }

@@ -345,13 +345,36 @@ TestCase {
             calendarMap: ({ "c1": { backgroundColor: "#039be5" } })
         })
         verify(row !== null)
-        // No timed chips need lanes this week, so the bar lanes may take the
-        // unused chip space instead of overflowing enabled all-day events.
-        compare(row.bars.length, 4)
+        // These bars never overlap, so they all share the first lane instead
+        // of reserving empty lanes on days they do not cover.
+        compare(row.bars.length, 5)
+        compare(row.barSpace, row.barHeight)
         compare(findChild(row, "eventChip0"), null)
         const lastDay = findChild(row, "weekRowDay6")
         verify(lastDay !== null)
-        compare(lastDay.hiddenCount, 1)
+        compare(lastDay.hiddenCount, 0)
+    }
+
+    function test_bars_reuse_lanes_on_days_they_do_not_cover() {
+        const events = [
+            { id: "early", summary: "Early", allDay: true,
+              start: { date: "2026-12-01" }, end: { date: "2026-12-03" }, calendarId: "c1" },
+            { id: "late", summary: "Late", allDay: true,
+              start: { date: "2026-12-04" }, end: { date: "2026-12-05" }, calendarId: "c1" }
+        ]
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 10, 29),
+            today: new Date(2026, 11, 2),
+            events: events,
+            calendarMap: ({ "c1": { backgroundColor: "#039be5" } })
+        })
+        verify(row !== null)
+        compare(row.bars.length, 2)
+        compare(row.bars[0].lane, 0)
+        compare(row.bars[1].lane, 0)
+        compare(row.barSpace, row.barHeight)
     }
 
     function test_overflow_chips_and_label_fit_at_130() {
