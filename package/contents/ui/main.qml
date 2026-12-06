@@ -70,6 +70,29 @@ PlasmoidItem {
     property bool deleteBusy: false
     property string toastText: ""
 
+    readonly property var writableCalendars: {
+        var visibleWritable = []
+        var allCalendars = root.calendars || []
+        var hidden = root.hiddenCalendarIds || []
+        for (var i = 0; i < allCalendars.length; i++) {
+            var calendar = allCalendars[i]
+            if (calendar && !calendar.readOnly
+                    && hidden.indexOf(calendar.id) === -1) {
+                visibleWritable.push(calendar)
+            }
+        }
+        return visibleWritable
+    }
+    readonly property bool canAddEvent: root.authenticated
+        && root.writableCalendars.length > 0
+
+    property bool editorOpen: false
+    property var editorEvent: null
+    property string editorError: ""
+    property bool editorSaving: false
+    property var pendingSavePayload: null
+    property bool saveScopeOpen: false
+
     property bool signOutConfirmOpen: false
 
     ApiClient {
@@ -243,6 +266,107 @@ PlasmoidItem {
     function closeEventDetail() {
         root.selectedEvent = null
         root.selectedCalendar = null
+    }
+
+    function openAddEditor() {
+        root.editorError = ""
+        root.editorSaving = false
+        root.pendingSavePayload = null
+        root.saveScopeOpen = false
+        root.editorEvent = null
+        root.editorOpen = true
+        eventEditor.errorText = ""
+        eventEditor.resetToDefaults()
+    }
+
+    function openEditEditor(event) {
+        if (!event) {
+            return
+        }
+        root.closeEventDetail()
+        root.editorError = ""
+        root.editorSaving = false
+        root.pendingSavePayload = null
+        root.saveScopeOpen = false
+        root.editorEvent = event
+        root.editorOpen = true
+        eventEditor.errorText = ""
+        eventEditor.loadEvent()
+    }
+
+    function saveEvent(payload) {
+        if (!payload || root.editorSaving) {
+            return
+        }
+        if (!root.editorEvent) {
+            root.editorSaving = true
+            root.editorError = ""
+            api.request("POST", "/api/events", {
+                calendarId: payload.calendarId,
+                event: payload
+            }, function (status, data) {
+                root.editorSaving = false
+                if (status === 200) {
+                    root.editorOpen = false
+                    root.editorEvent = null
+                    root.pendingSavePayload = null
+                    root.saveScopeOpen = false
+                    root.closeEventDetail()
+                    root.sync()
+                } else {
+                    root.editorError = (data && data.error)
+                        ? "" + data.error : "Save failed"
+                    eventEditor.errorText = root.editorError
+                }
+            }, 60000)
+            return
+        }
+        if (CalendarMath.needsScopePrompt(root.editorEvent)) {
+            // The editor stays mounted behind the prompt; cancelling the
+            // prompt returns to it with the edits intact.
+            root.pendingSavePayload = payload
+            saveScopeDialog.selectedScope = "single"
+            root.saveScopeOpen = true
+            return
+        }
+        root.savePayload(payload, "single")
+    }
+
+    function savePayload(payload, scope) {
+        if (!payload || !root.editorEvent || root.editorSaving) {
+            return
+        }
+        root.editorSaving = true
+        root.editorError = ""
+
+        var calendarId = root.editorEvent.calendarId
+            ? "" + root.editorEvent.calendarId : ""
+        var eventId = root.editorEvent.id ? "" + root.editorEvent.id : ""
+        var path = "/api/events/" + encodeURIComponent(calendarId)
+                + "/" + encodeURIComponent(eventId)
+
+        api.request("PATCH", path, {
+            event: payload,
+            scope: scope || "single",
+            targetCalendarId: payload.targetCalendarId !== undefined
+                ? payload.targetCalendarId : null
+        }, function (status, data) {
+            root.editorSaving = false
+            if (status === 200) {
+                root.saveScopeOpen = false
+                root.pendingSavePayload = null
+                root.editorOpen = false
+                root.editorEvent = null
+                root.closeEventDetail()
+                root.sync()
+            } else {
+                root.saveScopeOpen = false
+                root.pendingSavePayload = null
+                root.editorError = (data && data.error)
+                    ? "" + data.error : "Save failed"
+                eventEditor.errorText = root.editorError
+            }
+        }, 60000)
     }
 
     function requestDelete(event) {
@@ -469,6 +593,13 @@ PlasmoidItem {
                 QQC2.Button {
                     objectName: "addEventButton"
                     text: "Add event"
+                    enabled: root.canAddEvent
+                    onClicked: root.openAddEditor()
+
+                    QQC2.ToolTip.visible: hovered && !root.canAddEvent
+                    QQC2.ToolTip.text: root.authenticated
+                        ? "No writable calendar is visible"
+                        : "Connect Google Calendar in settings to add events"
                 }
 
                 QQC2.Button {
@@ -557,13 +688,53 @@ PlasmoidItem {
             anchorX: root.eventAnchorX
             anchorY: root.eventAnchorY
 
-            onEditRequested: {
-                // Task 12 replaces this with the event editor.
-                console.log("Agenda edit requested:",
-                            root.selectedEvent ? root.selectedEvent.id : "")
-            }
+            onEditRequested: root.openEditEditor(root.selectedEvent)
             onDeleteRequested: root.requestDelete(root.selectedEvent)
             onClosed: root.closeEventDetail()
+        }
+
+        EventEditor {
+            id: eventEditor
+            z: 200
+            visible: root.editorOpen
+            event: root.editorEvent
+            calendars: root.writableCalendars
+            defaultDate: root.now
+            defaultCalendarId: root.writableCalendars.length > 0
+                ? "" + root.writableCalendars[0].id : ""
+            busy: root.editorSaving
+
+            onSaveRequested: function (payload) {
+                root.saveEvent(payload)
+            }
+            onClosed: {
+                root.editorOpen = false
+                root.editorEvent = null
+                root.pendingSavePayload = null
+                root.saveScopeOpen = false
+            }
+        }
+
+        ConfirmDialog {
+            id: saveScopeDialog
+            z: 330
+            visible: root.saveScopeOpen
+            title: "Save repeating event?"
+            message: "This event repeats. Choose which events to save."
+            confirmText: "Save"
+            destructive: false
+            scopeChoices: true
+            busy: root.editorSaving
+
+            onAccepted: function (scope) {
+                var payload = root.pendingSavePayload
+                root.saveScopeOpen = false
+                root.savePayload(payload, scope)
+            }
+            onRejected: {
+                root.saveScopeOpen = false
+                root.pendingSavePayload = null
+            }
         }
 
         ConfirmDialog {

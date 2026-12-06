@@ -35,6 +35,11 @@ TestCase {
         signalName: "eventClicked"
     }
 
+    SignalSpy {
+        id: saveRequestedSpy
+        signalName: "saveRequested"
+    }
+
     Component {
         id: detailCardComponent
         EventDetailCard {}
@@ -90,6 +95,46 @@ TestCase {
         id: sessionEpochComponent
 
         SessionEpoch {}
+    }
+
+    Component {
+        id: eventEditorComponent
+        EventEditor {}
+    }
+
+    Component {
+        id: recurrenceEditorComponent
+        RecurrenceEditor {}
+    }
+
+    function editorCalendars() {
+        return [
+            { id: "c1", summary: "Personal", backgroundColor: "#039be5", readOnly: false },
+            { id: "c2", summary: "Work", backgroundColor: "#8e24aa", readOnly: false }
+        ]
+    }
+
+    function createEventEditor(overrides) {
+        const props = {
+            width: 1000,
+            height: 800,
+            calendars: editorCalendars(),
+            defaultDate: new Date(2026, 11, 2, 10, 7),
+            defaultCalendarId: "c1"
+        }
+        if (overrides) {
+            for (const key in overrides) {
+                props[key] = overrides[key]
+            }
+        }
+        return createTemporaryObject(eventEditorComponent, testCase, props)
+    }
+
+    function noneRecurrenceSpec() {
+        return {
+            frequency: "NONE", interval: 1, weekdays: [],
+            end_type: "never", until: null, count: null
+        }
     }
 
     function test_header_is_exact() {
@@ -795,6 +840,256 @@ TestCase {
         compare(eventClickedSpy.count, 1)
         compare(eventClickedSpy.signalArguments[0][0].id, "t1")
         compare(eventClickedSpy.signalArguments[0][1].objectName, "dayListRow1")
+    }
+
+    function test_event_editor_new_defaults_next_half_hour() {
+        const editor = createEventEditor({ event: null })
+        verify(editor !== null)
+        compare(Format.isoDate(editor.startDate), "2026-12-02")
+        compare(editor.startHour, 10)
+        compare(editor.startMinute, 30)
+        compare(editor.endHour, 11)
+        compare(editor.endMinute, 30)
+        compare(editor.calendarId, "c1")
+        compare(editor.allDay, false)
+        const recurrence = findChild(editor, "recurrenceEditor")
+        verify(recurrence !== null)
+        compare(recurrence.changed, false)
+        compare(recurrence.specObject().frequency, "NONE")
+        compare(editor.buildPayload().recurrence_mode, "none")
+    }
+
+    function test_event_editor_blocks_empty_title_and_end_before_start() {
+        const editor = createEventEditor({ event: null })
+        verify(editor !== null)
+        saveRequestedSpy.target = editor
+        saveRequestedSpy.clear()
+
+        editor.submit()
+        compare(saveRequestedSpy.count, 0)
+        verify(editor.validationError.length > 0)
+        const validation = findChild(editor, "validationError")
+        verify(validation !== null)
+        compare(validation.visible, true)
+        compare(validation.text, editor.validationError)
+
+        findChild(editor, "titleField").text = "Planning"
+        editor.endHour = 9
+        editor.endMinute = 30
+        editor.submit()
+        compare(saveRequestedSpy.count, 0)
+        verify(editor.validationError.length > 0)
+    }
+
+    function test_event_editor_emits_timed_and_all_day_payloads() {
+        const editor = createEventEditor({ event: null })
+        verify(editor !== null)
+        findChild(editor, "titleField").text = "Planning"
+
+        editor.allDay = true
+        editor.startDate = new Date(2026, 11, 2)
+        editor.endDate = new Date(2026, 11, 4)
+        const allDayPayload = editor.buildPayload()
+        compare(allDayPayload.allDay, true)
+        compare(allDayPayload.start.date, "2026-12-02")
+        compare(allDayPayload.end.date, "2026-12-04")
+        compare(allDayPayload.start.dateTime, undefined)
+        compare(allDayPayload.end.dateTime, undefined)
+
+        editor.allDay = false
+        editor.startDate = new Date(2026, 11, 2)
+        editor.startHour = 9
+        editor.startMinute = 15
+        editor.endDate = new Date(2026, 11, 2)
+        editor.endHour = 10
+        editor.endMinute = 45
+        const timedPayload = editor.buildPayload()
+        compare(timedPayload.allDay, false)
+        compare(timedPayload.start.dateTime, "2026-12-02T09:15:00")
+        compare(timedPayload.end.dateTime, "2026-12-02T10:45:00")
+        compare(timedPayload.start.date, undefined)
+
+        saveRequestedSpy.target = editor
+        saveRequestedSpy.clear()
+        editor.submit()
+        compare(saveRequestedSpy.count, 1)
+        compare(saveRequestedSpy.signalArguments[0][0].summary, "Planning")
+        compare(saveRequestedSpy.signalArguments[0][0].start.dateTime,
+                "2026-12-02T09:15:00")
+    }
+
+    function test_event_editor_loads_all_day_event_with_inclusive_end() {
+        const event = {
+            id: "a1",
+            calendarId: "c1",
+            summary: "Holiday",
+            location: "Home",
+            description: "Break",
+            allDay: true,
+            start: { date: "2026-12-02" },
+            end: { date: "2026-12-05" },
+            recurrence: [],
+            recurrenceSpec: noneRecurrenceSpec()
+        }
+        const editor = createEventEditor({ event: event })
+        verify(editor !== null)
+        compare(editor.allDay, true)
+        compare(Format.isoDate(editor.startDate), "2026-12-02")
+        // Backend end 2026-12-05 is exclusive; UI end is inclusive.
+        compare(Format.isoDate(editor.endDate), "2026-12-04")
+        compare(findChild(editor, "titleField").text, "Holiday")
+        compare(findChild(editor, "locationField").text, "Home")
+        compare(findChild(editor, "descriptionField").text, "Break")
+        const recurrence = findChild(editor, "recurrenceEditor")
+        verify(recurrence !== null)
+        compare(recurrence.changed, false)
+        const payload = editor.buildPayload()
+        compare(payload.end.date, "2026-12-04")
+        compare(payload.recurrence_mode, "preserve")
+        compare(payload.targetCalendarId, null)
+    }
+
+    function test_event_editor_moving_calendar_sets_target() {
+        const event = {
+            id: "e9",
+            calendarId: "c1",
+            summary: "Design review",
+            allDay: false,
+            start: { dateTime: "2026-12-02T09:00:00" },
+            end: { dateTime: "2026-12-02T10:30:00" },
+            recurrence: [],
+            recurrenceSpec: noneRecurrenceSpec()
+        }
+        const editor = createEventEditor({ event: event })
+        verify(editor !== null)
+        compare(editor.startHour, 9)
+        compare(editor.startMinute, 0)
+        compare(editor.endHour, 10)
+        compare(editor.endMinute, 30)
+        compare(editor.buildPayload().targetCalendarId, null)
+
+        editor.calendarId = "c2"
+        const payload = editor.buildPayload()
+        compare(payload.calendarId, "c2")
+        compare(payload.targetCalendarId, "c2")
+    }
+
+    function test_event_editor_blocks_invalid_custom_repeat() {
+        const editor = createEventEditor({ event: null })
+        verify(editor !== null)
+        findChild(editor, "titleField").text = "Standup"
+        const recurrence = findChild(editor, "recurrenceEditor")
+        verify(recurrence !== null)
+        recurrence.choosePreset(6)
+        // Default custom weekly day is the start weekday (Wednesday);
+        // clearing it must block the save.
+        recurrence.setWeekday("WE", false)
+        compare(recurrence.specObject().weekdays.length, 0)
+        saveRequestedSpy.target = editor
+        saveRequestedSpy.clear()
+        editor.submit()
+        compare(saveRequestedSpy.count, 0)
+        verify(editor.validationError.length > 0)
+    }
+
+    function test_recurrence_editor_weekly_preset_uses_start_weekday() {
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            width: 600,
+            height: 420,
+            startDate: new Date(2026, 11, 1),
+            spec: noneRecurrenceSpec()
+        })
+        verify(editor !== null)
+        compare(editor.changed, false)
+        compare(editor.presetIndex, 0)
+
+        editor.choosePreset(2)
+        const spec = editor.specObject()
+        compare(spec.frequency, "WEEKLY")
+        compare(spec.interval, 1)
+        compare(spec.weekdays.length, 1)
+        compare(spec.weekdays[0], "TU")
+        compare(spec.end_type, "never")
+        compare(spec.until, null)
+        compare(spec.count, null)
+        compare(editor.changed, true)
+    }
+
+    function test_recurrence_editor_custom_every_two_weeks_round_trips() {
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            width: 600,
+            height: 420,
+            startDate: new Date(2026, 11, 1),
+            spec: noneRecurrenceSpec()
+        })
+        verify(editor !== null)
+        editor.choosePreset(6)
+        editor.setWeekday("TU", false)
+        editor.setWeekday("MO", true)
+        editor.setWeekday("WE", true)
+        editor.interval = 2
+        editor.endType = "count"
+        editor.count = 5
+
+        verify(findChild(editor, "intervalSpin") !== null)
+        verify(findChild(editor, "weekdayMO") !== null)
+        verify(findChild(editor, "weekdayWE") !== null)
+        verify(findChild(editor, "endTypeCombo") !== null)
+        verify(findChild(editor, "untilPopup") !== null)
+        verify(findChild(editor, "countSpin") !== null)
+        compare(findChild(editor, "weekdayMO").text, "M")
+
+        const spec = editor.specObject()
+        compare(spec.frequency, "WEEKLY")
+        compare(spec.interval, 2)
+        compare(JSON.stringify(spec.weekdays), JSON.stringify(["MO", "WE"]))
+        compare(spec.end_type, "count")
+        compare(spec.count, 5)
+        compare(spec.until, null)
+        compare(editor.changed, true)
+
+        const loaded = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            width: 600,
+            height: 420,
+            startDate: new Date(2026, 11, 1),
+            spec: spec
+        })
+        verify(loaded !== null)
+        compare(loaded.presetIndex, 6)
+        compare(loaded.changed, false)
+        compare(JSON.stringify(loaded.specObject()), JSON.stringify(spec))
+    }
+
+    function test_recurrence_editor_loaded_spec_and_changed_flag() {
+        const spec = {
+            frequency: "WEEKLY", interval: 1, weekdays: ["TU"],
+            end_type: "never", until: null, count: null
+        }
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            width: 600,
+            height: 420,
+            startDate: new Date(2026, 11, 1),
+            spec: spec
+        })
+        verify(editor !== null)
+        compare(editor.presetIndex, 2)
+        compare(editor.changed, false)
+        compare(JSON.stringify(editor.specObject()), JSON.stringify(spec))
+
+        editor.setWeekday("WE", true)
+        compare(editor.changed, true)
+        compare(editor.presetIndex, 6)
+        compare(JSON.stringify(editor.specObject().weekdays),
+                JSON.stringify(["TU", "WE"]))
+    }
+
+    function test_needs_scope_prompt_for_recurring_events() {
+        compare(CalendarMath.needsScopePrompt({ recurringEventId: "series-1" }), true)
+        compare(CalendarMath.needsScopePrompt(
+            { recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=TU"] }), true)
+        compare(CalendarMath.needsScopePrompt({ recurrence: [] }), false)
+        compare(CalendarMath.needsScopePrompt({}), false)
+        compare(CalendarMath.needsScopePrompt(null), false)
     }
 
     function test_main_shell_wires_live_state_and_endpoints() {

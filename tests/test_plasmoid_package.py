@@ -23,6 +23,8 @@ REQUIRED_FILES = [
     PACKAGE / "contents" / "ui" / "EventDetailCard.qml",
     PACKAGE / "contents" / "ui" / "ConfirmDialog.qml",
     PACKAGE / "contents" / "ui" / "DayEventsList.qml",
+    PACKAGE / "contents" / "ui" / "EventEditor.qml",
+    PACKAGE / "contents" / "ui" / "RecurrenceEditor.qml",
 ]
 
 
@@ -97,6 +99,25 @@ def test_main_qml_wires_detail_delete_and_day_list():
     assert "This and following events" in dialog
     assert "All events" in dialog
     assert "scopeChoices" in dialog
+
+
+def test_main_qml_wires_event_editor_save_flows():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "EventEditor {" in source
+    assert '"POST", "/api/events"' in source
+    assert '"PATCH"' in source
+    assert '"/api/events/"' in source
+    assert "encodeURIComponent(calendarId)" in source
+    assert "encodeURIComponent(eventId)" in source
+    assert "targetCalendarId" in source
+    assert "openAddEditor" in source
+    assert "openEditEditor" in source
+    assert "saveEvent" in source
+    assert "savePayload" in source
+    assert "Save repeating event?" in source
+    assert "addEventButton" in source
+    assert "canAddEvent" in source
+    assert "writableCalendars" in source
 
 
 def _config_entries(path: Path) -> dict[str, tuple[str, str]]:
