@@ -197,6 +197,7 @@ def test_main_qml_wires_event_editor_save_flows():
     assert "savePayload" in source
     assert "Save repeating event?" in source
     assert "addEventButton" in source
+    assert 'text: "+ Event"' in source
     assert "canAddEvent" in source
     assert "writableCalendars" in source
 

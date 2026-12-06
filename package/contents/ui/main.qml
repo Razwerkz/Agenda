@@ -697,7 +697,7 @@ PlasmoidItem {
                     Text {
                         id: addEventText
                         anchors.centerIn: parent
-                        text: "Add event"
+                        text: "+ Event"
                         color: theme.foreground
                         font.pixelSize: Style.px(root.width, 12)
                     }
