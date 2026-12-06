@@ -17,5 +17,17 @@
         <entry name="darkMode" type="Bool">
             <default>true</default>
         </entry>
+        <entry name="replaceMoonEvents" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="showMoonPhases" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="mergeSameEvents" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="clockFormat" type="String">
+            <default>yyyyMMdd HHmmss</default>
+        </entry>
     </group>
 </kcfg>

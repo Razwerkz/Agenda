@@ -10,6 +10,8 @@ Item {
     // Always scale against the whole grid width, never the ~200 px cell.
     property real scaleWidth: Style.TARGET_WIDTH
     property bool darkMode: true
+    property var colors: []
+    readonly property int colorCount: colors && colors.length > 0 ? colors.length : 1
 
     AgendaTheme {
         id: theme
@@ -33,9 +35,24 @@ Item {
     clip: true
 
     Rectangle {
+        id: chipBackground
         anchors.fill: parent
         radius: Style.px(root.scaleWidth, 3)
-        color: Style.hexToRgba(root.calendarColor, 0.22)
+        color: "transparent"
+        clip: true
+
+        Repeater {
+            model: root.colors && root.colors.length > 0
+                ? root.colors : [root.calendarColor]
+
+            delegate: Rectangle {
+                objectName: "chipSegment" + index
+                x: index * (chipBackground.width / root.colorCount)
+                width: chipBackground.width / root.colorCount
+                height: chipBackground.height
+                color: Style.hexToRgba(modelData, 0.22)
+            }
+        }
     }
 
     Rectangle {
@@ -43,7 +60,8 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: root.borderWidth
-        color: root.calendarColor
+        color: root.colors && root.colors.length > 0
+            ? root.colors[0] : root.calendarColor
     }
 
     Text {

@@ -254,6 +254,100 @@ function filterVisibleEvents(events, hiddenCalendarIds) {
     return visible
 }
 
+// Hide "Phases of the Moon" events when the user asks for icons instead.
+function filterMoonEvents(events, moonCalendarId, replaceMoonEvents) {
+    if (!replaceMoonEvents || !moonCalendarId) {
+        return events || []
+    }
+    var result = []
+    var source = events || []
+    for (var i = 0; i < source.length; i++) {
+        if (source[i] && source[i].calendarId !== moonCalendarId) {
+            result.push(source[i])
+        }
+    }
+    return result
+}
+
+function _timeSpanKey(event) {
+    if (!event || !event.start || !event.end) {
+        return ""
+    }
+    if (eventIsAllDay(event)) {
+        if (!event.start.date || !event.end.date) {
+            return ""
+        }
+        return "D|" + event.start.date + "|" + event.end.date
+    }
+    if (!event.start.dateTime || !event.end.dateTime) {
+        return ""
+    }
+    return "T|" + event.start.dateTime + "|" + event.end.dateTime
+}
+
+// Merge only events with the same visible name and exactly the same time
+// span. The merged event keeps the first event's fields and carries the
+// originals in mergedEvents so bars/chips can split their calendar colors.
+function mergeSameEvents(events) {
+    var source = events || []
+    var groups = {}
+    var order = []
+    for (var i = 0; i < source.length; i++) {
+        var event = source[i]
+        var span = _timeSpanKey(event)
+        var summary = eventSummary(event).trim().toLowerCase()
+        if (!event || span === "" || summary === "") {
+            order.push(null)
+            groups[order.length - 1] = [event]
+            continue
+        }
+        var key = summary + "|" + span
+        if (!groups[key]) {
+            groups[key] = []
+            order.push(key)
+        }
+        groups[key].push(event)
+    }
+
+    var merged = []
+    for (var j = 0; j < order.length; j++) {
+        var entry = order[j]
+        if (entry === null) {
+            if (groups[j] && groups[j][0]) {
+                merged.push(groups[j][0])
+            }
+            continue
+        }
+        var group = groups[entry]
+        if (!group || group.length === 0) {
+            continue
+        }
+        if (group.length === 1) {
+            var single = {}
+            for (var p in group[0]) {
+                single[p] = group[0][p]
+            }
+            merged.push(single)
+            continue
+        }
+        var first = group[0]
+        var copy = {}
+        for (var prop in first) {
+            copy[prop] = first[prop]
+        }
+        copy.mergedEvents = group
+        copy.mergedCount = group.length
+        merged.push(copy)
+    }
+    return merged
+}
+
+function displayEvents(events, options) {
+    var opts = options || {}
+    var filtered = filterMoonEvents(events, opts.moonCalendarId, opts.replaceMoonEvents)
+    return opts.mergeSameEvents ? mergeSameEvents(filtered) : filtered
+}
+
 // The backend can also be asked not to hammer Google: never schedule more
 // often than once a minute, and fall back to the default for bad values.
 function syncIntervalMillis(seconds) {

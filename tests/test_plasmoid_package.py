@@ -60,7 +60,7 @@ def test_main_qml_uses_transparent_plasmoid_shell():
     assert "Layout.preferredWidth: 1440" in source
     assert "Layout.preferredHeight: 900" in source
     assert "Format.header(root.now)" in source
-    assert "Format.clock(root.now)" in source
+    assert "Format.customClock(root.now, root.clockFormat)" in source
 
 
 def test_main_qml_auth_wiring_survives_sign_out():
@@ -102,13 +102,34 @@ def test_dark_mode_setting_and_theme_wiring():
     assert "#ffffff" in theme and "#111111" in theme
 
 
+def test_moon_merge_and_clock_setting_wiring():
+    main = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "moonCalendarId" in main
+    assert "moonCalendarAvailable" in main
+    assert "replaceMoonEvents" in main
+    assert "showMoonPhases" in main
+    assert "mergeSameEvents" in main
+    assert "clockFormat" in main
+    assert "CalendarMath.displayEvents" in main
+    assert "Format.customClock(root.now, root.clockFormat)" in main
+
+    settings = (PACKAGE / "contents" / "ui" / "SettingsOverlay.qml").read_text(
+        encoding="utf-8"
+    )
+    assert 'objectName: "replaceMoonEventsToggle"' in settings
+    assert 'objectName: "showMoonPhasesToggle"' in settings
+    assert 'objectName: "mergeSameEventsToggle"' in settings
+    assert 'objectName: "clockFormatField"' in settings
+    assert "enabled: root.moonCalendarAvailable" in settings
+
+
 def test_main_qml_wires_detail_delete_and_day_list():
     source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     assert "EventDetailCard {" in source
     assert "DayEventsList {" in source
     assert "ConfirmDialog {" in source
     assert "openEventDetail" in source
-    assert "CalendarMath.eventsForDay(root.visibleEvents, date)" in source
+    assert "CalendarMath.eventsForDay(root.displayEvents, date)" in source
     assert "CalendarMath.needsScopePrompt" in source
     assert "/api/events/" in source
     assert "encodeURIComponent(calendarId)" in source
@@ -165,6 +186,10 @@ def test_config_contract():
     assert entries["syncIntervalSeconds"] == ("Int", "900")
     assert entries["hiddenCalendarIds"] == ("StringList", "")
     assert entries["darkMode"] == ("Bool", "true")
+    assert entries["replaceMoonEvents"] == ("Bool", "true")
+    assert entries["showMoonPhases"] == ("Bool", "true")
+    assert entries["mergeSameEvents"] == ("Bool", "false")
+    assert entries["clockFormat"] == ("String", "yyyyMMdd HHmmss")
 
     config_qml = (PACKAGE / "contents" / "config" / "config.qml").read_text(encoding="utf-8")
     assert "ConfigModel" in config_qml

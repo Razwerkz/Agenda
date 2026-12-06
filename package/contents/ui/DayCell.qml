@@ -62,6 +62,15 @@ Item {
         return "#039be5"
     }
 
+    function calendarColorsFor(event) {
+        var list = event && event.mergedEvents ? event.mergedEvents : [event]
+        var colors = []
+        for (var i = 0; i < list.length; i++) {
+            colors.push(root.calendarColorFor(list[i]))
+        }
+        return colors
+    }
+
     Rectangle {
         anchors.fill: parent
         visible: root.isToday
@@ -184,6 +193,7 @@ Item {
                     height: root.chipHeight
                     event: modelData
                     calendarColor: root.calendarColorFor(modelData)
+                    colors: root.calendarColorsFor(modelData)
                     scaleWidth: root.scaleWidth
                     darkMode: root.darkMode
 

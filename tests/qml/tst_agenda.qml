@@ -41,6 +41,26 @@ TestCase {
         signalName: "darkModeToggled"
     }
 
+    SignalSpy {
+        id: replaceMoonSpy
+        signalName: "replaceMoonEventsToggled"
+    }
+
+    SignalSpy {
+        id: showMoonSpy
+        signalName: "showMoonPhasesToggled"
+    }
+
+    SignalSpy {
+        id: mergeSpy
+        signalName: "mergeSameEventsToggled"
+    }
+
+    SignalSpy {
+        id: clockFormatSpy
+        signalName: "clockFormatEdited"
+    }
+
     Component {
         id: agendaThemeComponent
         AgendaTheme {}
@@ -49,6 +69,11 @@ TestCase {
     Component {
         id: dayCellComponent
         DayCell {}
+    }
+
+    Component {
+        id: eventBarComponent
+        EventBar {}
     }
 
     SignalSpy {
@@ -86,7 +111,7 @@ TestCase {
 
         SettingsOverlay {
             width: 900
-            height: 600
+            height: 800
             auth: true
             accountLabel: "personal@example.com"
             backendOnline: true
@@ -526,6 +551,122 @@ TestCase {
         compare(Style.contrastColor(null), "#ffffff")
     }
 
+    function test_clock_format_is_customizable() {
+        const d = new Date(2026, 11, 2, 2, 51, 20)
+        compare(Format.customClock(d, "yyyyMMdd HHmmss"), "20261202 025120")
+        compare(Format.customClock(d, "ddd MMM d, yyyy HH:mm"), "Wed Dec 2, 2026 02:51")
+        compare(Format.customClock(d, ""), "20261202 025120")
+    }
+
+    function test_merge_same_name_and_identical_span_only() {
+        const events = [
+            { id: "a", summary: "Christmas Day", calendarId: "c1", allDay: true,
+              start: { date: "2026-12-25" }, end: { date: "2026-12-26" } },
+            { id: "b", summary: "Christmas Day", calendarId: "c2", allDay: true,
+              start: { date: "2026-12-25" }, end: { date: "2026-12-26" } },
+            { id: "c", summary: "Christmas Day", calendarId: "c3", allDay: true,
+              start: { date: "2026-12-26" }, end: { date: "2026-12-27" } },
+            { id: "t1", summary: "Standup", calendarId: "c1", allDay: false,
+              start: { dateTime: "2026-12-25T09:00:00" },
+              end: { dateTime: "2026-12-25T09:30:00" } },
+            { id: "t2", summary: "Standup", calendarId: "c2", allDay: false,
+              start: { dateTime: "2026-12-25T09:00:00" },
+              end: { dateTime: "2026-12-25T09:30:00" } },
+            { id: "t3", summary: "Standup", calendarId: "c2", allDay: false,
+              start: { dateTime: "2026-12-25T09:00:00" },
+              end: { dateTime: "2026-12-25T10:00:00" } }
+        ]
+        const merged = CalendarMath.mergeSameEvents(events)
+        compare(merged.length, 4)
+        compare(merged[0].id, "a")
+        compare(merged[0].mergedEvents.length, 2)
+        compare(merged[1].id, "c")
+        compare(merged[2].id, "t1")
+        compare(merged[2].mergedEvents.length, 2)
+        compare(merged[3].id, "t3")
+        compare(events.length, 6)
+    }
+
+    function test_moon_event_filter_and_display_events() {
+        const events = [
+            { id: "moon", summary: "New moon", calendarId: "moon" },
+            { id: "other", summary: "Holiday", calendarId: "calendar" }
+        ]
+        compare(CalendarMath.filterMoonEvents(events, "moon", false).length, 2)
+        compare(CalendarMath.filterMoonEvents(events, "moon", true).length, 1)
+        compare(CalendarMath.filterMoonEvents(events, "", true).length, 2)
+        compare(CalendarMath.displayEvents(events, {
+            moonCalendarId: "moon",
+            replaceMoonEvents: true,
+            mergeSameEvents: false
+        }).length, 1)
+    }
+
+    function test_event_bar_splits_merged_colors() {
+        const bar = createTemporaryObject(eventBarComponent, testCase, {
+            width: 300,
+            height: 18,
+            calendarColor: "#039be5",
+            colors: ["#ff0000", "#00ff00"],
+            event: { summary: "Christmas Day" }
+        })
+        verify(bar !== null)
+        wait(20)
+        const first = findChild(bar, "barSegment0")
+        const second = findChild(bar, "barSegment1")
+        verify(first !== null)
+        verify(second !== null)
+        compare(first.color, "#ff0000")
+        compare(second.color, "#00ff00")
+        compare(first.width, second.width)
+        verify(first.width > 0)
+        verify(first.width <= bar.width / 2)
+    }
+
+    function test_week_row_renders_merged_event_as_one_split_bar() {
+        const events = CalendarMath.mergeSameEvents([
+            { id: "a", summary: "Christmas Day", allDay: true, calendarId: "c1",
+              start: { date: "2026-12-25" }, end: { date: "2026-12-26" } },
+            { id: "b", summary: "Christmas Day", allDay: true, calendarId: "c2",
+              start: { date: "2026-12-25" }, end: { date: "2026-12-26" } }
+        ])
+        compare(events.length, 1)
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 11, 20),
+            today: new Date(2026, 11, 25),
+            events: events,
+            calendarMap: {
+                c1: { backgroundColor: "#ff0000" },
+                c2: { backgroundColor: "#00ff00" }
+            }
+        })
+        verify(row !== null)
+        compare(row.bars.length, 1)
+        const first = findChild(row, "barSegment0")
+        const second = findChild(row, "barSegment1")
+        verify(first !== null)
+        verify(second !== null)
+        compare(first.color, "#ff0000")
+        compare(second.color, "#00ff00")
+    }
+
+    function test_moon_icons_follow_show_setting() {
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 10, 29),
+            today: new Date(2026, 11, 2),
+            moonPhases: { "2026-12-02": "full" },
+            showMoonPhases: false
+        })
+        verify(row !== null)
+        const cell = findChild(row, "weekRowDay3")
+        verify(cell !== null)
+        compare(findChild(cell, "moonIcon").visible, false)
+    }
+
     function test_theme_palette_dark_and_light() {
         const dark = createTemporaryObject(agendaThemeComponent, testCase, {
             darkMode: true
@@ -645,6 +786,62 @@ TestCase {
         compare(darkModeSpy.signalArguments[0][0], false)
     }
 
+    function test_settings_moon_controls_require_calendar() {
+        const overlay = createTemporaryObject(settingsOverlayComponent, testCase, {
+            moonCalendarAvailable: false
+        })
+        verify(overlay !== null)
+        const replace = findChild(overlay, "replaceMoonEventsToggle")
+        const show = findChild(overlay, "showMoonPhasesToggle")
+        verify(replace !== null)
+        verify(show !== null)
+        compare(replace.enabled, false)
+        compare(show.enabled, false)
+    }
+
+    function test_settings_appearance_controls_emit() {
+        const overlay = createTemporaryObject(settingsOverlayComponent, testCase, {
+            moonCalendarAvailable: true,
+            replaceMoonEvents: true,
+            showMoonPhases: true,
+            mergeSameEvents: false
+        })
+        verify(overlay !== null)
+        replaceMoonSpy.target = overlay
+        showMoonSpy.target = overlay
+        mergeSpy.target = overlay
+        clockFormatSpy.target = overlay
+        replaceMoonSpy.clear()
+        showMoonSpy.clear()
+        mergeSpy.clear()
+        clockFormatSpy.clear()
+
+        const replace = findChild(overlay, "replaceMoonEventsToggle")
+        const show = findChild(overlay, "showMoonPhasesToggle")
+        const merge = findChild(overlay, "mergeSameEventsToggle")
+        verify(replace !== null)
+        verify(show !== null)
+        verify(merge !== null)
+        compare(replace.enabled, true)
+        compare(show.enabled, true)
+        wait(20)
+        mouseClick(replace)
+        mouseClick(show)
+        mouseClick(merge)
+        compare(replaceMoonSpy.count, 1)
+        compare(replaceMoonSpy.signalArguments[0][0], false)
+        compare(showMoonSpy.count, 1)
+        compare(showMoonSpy.signalArguments[0][0], false)
+        compare(mergeSpy.count, 1)
+        compare(mergeSpy.signalArguments[0][0], true)
+
+        const field = findChild(overlay, "clockFormatField")
+        verify(field !== null)
+        field.text = "ddd HH:mm"
+        compare(clockFormatSpy.count, 1)
+        compare(clockFormatSpy.signalArguments[0][0], "ddd HH:mm")
+    }
+
     function test_settings_close_button_follows_theme() {
         const light = createTemporaryObject(settingsOverlayComponent, testCase, {
             darkMode: false
@@ -678,6 +875,11 @@ TestCase {
         verify(capture !== null)
         const check = findChild(overlay, "calendarCheck_c1")
         verify(check !== null)
+        const content = findChild(overlay, "settingsContent")
+        verify(content !== null)
+        const targetY = check.mapToItem(content, 0, 0).y
+        content.contentY = Math.max(0, Math.min(targetY - 100,
+            content.contentHeight - content.height))
         wait(20)
         mouseClick(check)
         compare(capture.lastId, "c1")
@@ -1475,8 +1677,10 @@ TestCase {
         if (source === "") {
             skip("local QML file reads disabled (set QML_XHR_ALLOW_FILE_READ=1)")
         }
-        verify(source.indexOf("events: root.visibleEvents") !== -1)
+        verify(source.indexOf("events: root.displayEvents") !== -1)
         verify(source.indexOf("calendarMap: root.calendarMap") !== -1)
+        verify(source.indexOf("Format.customClock(root.now, root.clockFormat)") !== -1)
+        verify(source.indexOf("CalendarMath.displayEvents") !== -1)
         verify(source.indexOf("/api/state") !== -1)
         verify(source.indexOf("/api/sync") !== -1)
         verify(source.indexOf("/api/auth/login") !== -1)

@@ -39,6 +39,27 @@ PlasmoidItem {
 
     property var hiddenCalendarIds: (Plasmoid.configuration.hiddenCalendarIds || []).slice()
     readonly property var visibleEvents: CalendarMath.filterVisibleEvents(events, hiddenCalendarIds)
+    readonly property string moonCalendarId: {
+        var list = root.calendars || []
+        for (var i = 0; i < list.length; i++) {
+            var calendar = list[i]
+            if (calendar && ("" + (calendar.summary || "")).trim().toLowerCase()
+                    === "phases of the moon") {
+                return "" + calendar.id
+            }
+        }
+        return ""
+    }
+    readonly property bool moonCalendarAvailable: root.moonCalendarId !== ""
+    property bool replaceMoonEvents: Plasmoid.configuration.replaceMoonEvents !== false
+    property bool showMoonPhases: Plasmoid.configuration.showMoonPhases !== false
+    property bool mergeSameEvents: Plasmoid.configuration.mergeSameEvents === true
+    property string clockFormat: Plasmoid.configuration.clockFormat || "yyyyMMdd HHmmss"
+    readonly property var displayEvents: CalendarMath.displayEvents(root.visibleEvents, {
+        moonCalendarId: root.moonCalendarId,
+        replaceMoonEvents: root.replaceMoonEvents,
+        mergeSameEvents: root.mergeSameEvents
+    })
     readonly property var calendarMap: {
         var map = {}
         var list = calendars || []
@@ -158,7 +179,7 @@ PlasmoidItem {
             }
         }
         if (root.dayListOpen) {
-            var nextDayEvents = CalendarMath.eventsForDay(root.visibleEvents,
+            var nextDayEvents = CalendarMath.eventsForDay(root.displayEvents,
                                                           root.dayListDate)
             root.dayListEvents = nextDayEvents
             if (nextDayEvents.length === 0) {
@@ -570,7 +591,7 @@ PlasmoidItem {
                     }
 
                     Text {
-                        text: Format.clock(root.now)
+                        text: Format.customClock(root.now, root.clockFormat)
                         color: theme.muted
                         font.family: "monospace"
                         font.pixelSize: Style.px(root.width, 13)
@@ -642,8 +663,9 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 today: root.now
-                events: root.visibleEvents
+                events: root.displayEvents
                 moonPhases: root.moonPhases
+                showMoonPhases: root.showMoonPhases
                 calendarMap: root.calendarMap
                 darkMode: root.darkMode
 
@@ -654,7 +676,7 @@ PlasmoidItem {
                 onMoreClicked: function (date, anchorItem) {
                     var point = root.mapAnchor(anchorItem)
                     root.dayListDate = date
-                    root.dayListEvents = CalendarMath.eventsForDay(root.visibleEvents, date)
+                    root.dayListEvents = CalendarMath.eventsForDay(root.displayEvents, date)
                     root.dayListAnchorX = point.x
                     root.dayListAnchorY = point.y
                     root.dayListOpen = true
@@ -676,12 +698,29 @@ PlasmoidItem {
             backendOnline: root.backendOnline
             busy: root.isSyncing || root.authBusy
             darkMode: root.darkMode
+            moonCalendarAvailable: root.moonCalendarAvailable
+            replaceMoonEvents: root.replaceMoonEvents
+            showMoonPhases: root.showMoonPhases
+            mergeSameEvents: root.mergeSameEvents
+            clockFormat: root.clockFormat
 
             onSignInRequested: function (clientConfigText) {
                 root.signIn(clientConfigText)
             }
             onDarkModeToggled: function (dark) {
                 Plasmoid.configuration.darkMode = dark
+            }
+            onReplaceMoonEventsToggled: function (replace) {
+                Plasmoid.configuration.replaceMoonEvents = replace
+            }
+            onShowMoonPhasesToggled: function (show) {
+                Plasmoid.configuration.showMoonPhases = show
+            }
+            onMergeSameEventsToggled: function (merge) {
+                Plasmoid.configuration.mergeSameEvents = merge
+            }
+            onClockFormatEdited: function (format) {
+                Plasmoid.configuration.clockFormat = format
             }
             onSignOutRequested: root.signOutConfirmOpen = true
             onRefreshRequested: root.refreshNow()

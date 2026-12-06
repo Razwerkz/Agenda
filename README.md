@@ -78,6 +78,24 @@ Note: your Google sign-in token is stored in the system keyring (service
 `com.razwerkz.agenda`) and is not removed by the uninstall script. Delete
 that entry from your keyring application manually if you want it gone.
 
+## Display settings
+
+Open the gear and use **Appearance** to customize the HUD:
+
+- **Dark mode** switches between the default light-on-dark HUD and a
+  black-on-light HUD. Calendar/event colors are unchanged.
+- **Replace Phases of the Moon events with icons** hides the events from a
+  calendar named `Phases of the Moon` and leaves the locally computed moon
+  marks instead. This and the icon toggle are disabled when no such calendar
+  is available.
+- **Show moon phase icons on each day** controls the moon marks themselves.
+- **Merge same-name events with identical times** shows duplicate events
+  from multiple calendars as one event whose bar/chip is split evenly into
+  the applicable calendar colors. Events must have the same title and exactly
+  the same all-day range or timed start/end to merge.
+- **Clock format** accepts Qt date/time tokens such as `yyyy`, `MM`, `dd`,
+  `HH`, `mm`, `ss`, `ddd`, and `MMM`. The default is `yyyyMMdd HHmmss`.
+
 ## Google Cloud setup
 
 Agenda signs in with a desktop OAuth client and requests the full Google

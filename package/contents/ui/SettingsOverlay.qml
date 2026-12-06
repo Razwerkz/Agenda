@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import "Format.js" as Format
 
 // Self-contained so qmltestrunner can instantiate it without the Plasma
 // applet or a live ApiClient. Main wires its signals to the backend.
@@ -15,6 +16,11 @@ Item {
     property bool backendOnline: false
     property bool busy: false
     property bool darkMode: true
+    property bool moonCalendarAvailable: false
+    property bool replaceMoonEvents: true
+    property bool showMoonPhases: true
+    property bool mergeSameEvents: false
+    property string clockFormat: "yyyyMMdd HHmmss"
 
     signal signInRequested(string clientConfigText)
     signal signOutRequested()
@@ -22,6 +28,10 @@ Item {
     signal calendarToggled(string calendarId, bool visible)
     signal closed()
     signal darkModeToggled(bool dark)
+    signal replaceMoonEventsToggled(bool replace)
+    signal showMoonPhasesToggled(bool show)
+    signal mergeSameEventsToggled(bool merge)
+    signal clockFormatEdited(string format)
 
     AgendaTheme {
         id: theme
@@ -51,7 +61,7 @@ Item {
         objectName: "settingsCard"
         anchors.centerIn: parent
         width: Math.max(0, Math.min(parent.width - 48, 700))
-        height: Math.max(0, Math.min(parent.height - 48, 560))
+        height: Math.max(0, Math.min(parent.height - 48, 760))
         radius: 18
         color: theme.glass
         border.width: 1
@@ -68,6 +78,7 @@ Item {
 
         Flickable {
             id: contentFlick
+            objectName: "settingsContent"
             anchors.fill: parent
             anchors.margins: 26
             contentWidth: width
@@ -250,6 +261,119 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: "White text, brighter grid lines, and dark glass panels for dark wallpapers."
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    text: "CALENDAR DISPLAY"
+                    color: theme.muted
+                    font.pixelSize: 11
+                    font.letterSpacing: 1.4
+                    font.weight: Font.DemiBold
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Replace Phases of the Moon events with icons"
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        opacity: root.moonCalendarAvailable ? 1 : 0.5
+                    }
+
+                    QQC2.Switch {
+                        objectName: "replaceMoonEventsToggle"
+                        checked: root.replaceMoonEvents
+                        enabled: root.moonCalendarAvailable
+                        opacity: enabled ? 1 : 0.5
+                        onToggled: root.replaceMoonEventsToggled(checked)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Show moon phase icons on each day"
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        opacity: root.moonCalendarAvailable ? 1 : 0.5
+                    }
+
+                    QQC2.Switch {
+                        objectName: "showMoonPhasesToggle"
+                        checked: root.showMoonPhases
+                        enabled: root.moonCalendarAvailable
+                        opacity: enabled ? 1 : 0.5
+                        onToggled: root.showMoonPhasesToggled(checked)
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: !root.moonCalendarAvailable
+                    text: "Subscribe to a calendar named \"Phases of the Moon\" to enable these options."
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Merge same-name events with identical times"
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    QQC2.Switch {
+                        objectName: "mergeSameEventsToggle"
+                        checked: root.mergeSameEvents
+                        onToggled: root.mergeSameEventsToggled(checked)
+                    }
+                }
+
+                Text {
+                    text: "CLOCK FORMAT"
+                    color: theme.muted
+                    font.pixelSize: 11
+                    font.letterSpacing: 1.4
+                    font.weight: Font.DemiBold
+                }
+
+                QQC2.TextField {
+                    objectName: "clockFormatField"
+                    Layout.fillWidth: true
+                    text: root.clockFormat
+                    placeholderText: "yyyyMMdd HHmmss"
+                    color: theme.foreground
+                    placeholderTextColor: theme.muted
+                    selectByMouse: true
+                    onTextChanged: root.clockFormatEdited(text)
+                    background: Rectangle {
+                        color: theme.inputBackground
+                        border.width: 1
+                        border.color: theme.line
+                        radius: 8
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Preview: " + Format.customClock(new Date(), root.clockFormat)
                     color: theme.muted
                     font.pixelSize: 10
                     wrapMode: Text.WordWrap

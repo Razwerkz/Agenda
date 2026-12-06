@@ -14,6 +14,7 @@ Item {
     // MonthGrid passes its height-fitted basis; standalone use falls back to width.
     property real scaleWidth: width
     property bool darkMode: true
+    property bool showMoonPhases: true
     property bool isLastWeek: false
 
     signal eventClicked(var event, var anchorItem)
@@ -85,6 +86,15 @@ Item {
         return "#039be5"
     }
 
+    function calendarColorsFor(event) {
+        var list = event && event.mergedEvents ? event.mergedEvents : [event]
+        var colors = []
+        for (var i = 0; i < list.length; i++) {
+            colors.push(root.calendarColorFor(list[i]))
+        }
+        return colors
+    }
+
     // Dim a bar only when every day it covers belongs to an adjacent month.
     function barIsDimmed(bar) {
         var start = root.days[bar.col]
@@ -114,7 +124,7 @@ Item {
                 dayDate: modelData
                 isToday: CalendarMath.isSameDay(modelData, root.today)
                 isOtherMonth: !CalendarMath.isSameMonth(modelData, root.today)
-                moonPhase: root.phaseFor(modelData)
+                moonPhase: root.showMoonPhases ? root.phaseFor(modelData) : ""
                 chips: root.dayLayouts[index] ? root.dayLayouts[index].chips : []
                 hiddenCount: root.dayLayouts[index] ? root.dayLayouts[index].hiddenCount : 0
                 barSpace: root.barSpace
@@ -145,6 +155,7 @@ Item {
             height: root.barHeight
             event: modelData.event
             calendarColor: root.calendarColorFor(modelData.event)
+            colors: root.calendarColorsFor(modelData.event)
             col: modelData.col
             span: modelData.span
             cellWidth: root.cellWidth

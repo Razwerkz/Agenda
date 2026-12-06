@@ -31,6 +31,17 @@ function clock(date) {
         + " " + pad2(date.getHours()) + pad2(date.getMinutes()) + pad2(date.getSeconds())
 }
 
+// User-editable clock line. Uses Qt's date/time format tokens; an empty
+// pattern keeps the original compact timestamp.
+function customClock(date, pattern) {
+    var text = (pattern === null || pattern === undefined)
+        ? "" : ("" + pattern).trim()
+    if (text === "") {
+        return clock(date)
+    }
+    return Qt.formatDateTime(date, text)
+}
+
 function time(date) {
     return pad2(date.getHours()) + ":" + pad2(date.getMinutes())
 }

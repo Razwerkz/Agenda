@@ -10,6 +10,7 @@ Item {
     property var moonPhases: ({})
     property var calendarMap: ({})
     property bool darkMode: true
+    property bool showMoonPhases: true
 
     AgendaTheme {
         id: theme
@@ -81,6 +82,7 @@ Item {
                     moonPhases: root.moonPhases
                     calendarMap: root.calendarMap
                     darkMode: root.darkMode
+                    showMoonPhases: root.showMoonPhases
                     isLastWeek: index === root.weekCount - 1
 
                     onEventClicked: function (event, anchorItem) {
