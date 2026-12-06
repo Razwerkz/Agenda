@@ -50,6 +50,14 @@ def _delete(server, path, payload=None):
     return _request(server, "DELETE", path, payload=payload)
 
 
+def _request_with_headers(server, method, path, headers, body=b""):
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+    conn.request(method, path, body=body, headers=headers)
+    response = conn.getresponse()
+    data = response.read()
+    return response.status, json.loads(data) if data else None
+
+
 class FakeCalendarService:
     def __init__(
         self,
@@ -153,6 +161,91 @@ def test_unknown_route_is_404(tmp_path):
     try:
         status, _ = _get(server, "/api/nope")
         assert status == 404
+    finally:
+        server.shutdown(); thread.join()
+
+
+def test_rejects_foreign_host_header(tmp_path):
+    app = AgendaApp(CredentialStore("test"), CacheStore(tmp_path / "cache.json"), None)
+    server, thread = _start(app)
+    try:
+        status, body = _request_with_headers(
+            server, "GET", "/api/state", {"Host": "evil.example"}
+        )
+        assert status == 403
+        assert body == {"error": "Forbidden host"}
+        status, _ = _request_with_headers(
+            server, "POST", "/api/events",
+            {"Host": "evil.example", "Content-Type": "application/json"}, b"{}"
+        )
+        assert status == 403
+    finally:
+        server.shutdown(); thread.join()
+
+
+def test_rejects_cross_site_origin(tmp_path):
+    app = AgendaApp(CredentialStore("test"), CacheStore(tmp_path / "cache.json"), None)
+    server, thread = _start(app)
+    try:
+        status, body = _request_with_headers(
+            server, "GET", "/api/state", {"Origin": "http://evil.example"}
+        )
+        assert status == 403
+        assert body == {"error": "Forbidden origin"}
+        status, _ = _request_with_headers(
+            server, "GET", "/api/state", {"Origin": "null"}
+        )
+        assert status == 403
+        origin = "http://127.0.0.1:" + str(server.server_port)
+        status, body = _request_with_headers(
+            server, "GET", "/api/state", {"Origin": origin}
+        )
+        assert status == 200
+        assert body["auth"]["authenticated"] is False
+    finally:
+        server.shutdown(); thread.join()
+
+
+def test_state_changing_requests_require_json_content_type(tmp_path):
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), fake_service
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _request_with_headers(
+            server, "POST", "/api/auth/logout", {}
+        )
+        assert status == 415
+        assert "application/json" in body["error"]
+        status, _ = _request_with_headers(
+            server, "POST", "/api/auth/logout",
+            {"Content-Type": "application/x-www-form-urlencoded"}
+        )
+        assert status == 415
+        status, body = _request_with_headers(
+            server, "POST", "/api/auth/logout",
+            {"Content-Type": "application/json; charset=utf-8"}
+        )
+        assert status == 200
+        assert body == {"authenticated": False}
+    finally:
+        server.shutdown(); thread.join()
+
+
+def test_rejects_oversized_request_body(tmp_path):
+    app = AgendaApp(CredentialStore("test"), CacheStore(tmp_path / "cache.json"), None)
+    server, thread = _start(app)
+    try:
+        status, body = _request_with_headers(
+            server, "POST", "/api/sync",
+            {
+                "Content-Type": "application/json",
+                "Content-Length": str(1024 * 1024 + 1),
+            },
+        )
+        assert status == 413
+        assert body == {"error": "Request body too large"}
     finally:
         server.shutdown(); thread.join()
 

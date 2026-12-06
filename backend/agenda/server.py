@@ -20,6 +20,8 @@ from .storage import CacheStore, CredentialStore
 logger = logging.getLogger("agenda.server")
 
 _EVENT_PATH = re.compile(r"^/api/events/([^/]+)/([^/]+)$")
+_MAX_BODY_BYTES = 1024 * 1024
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _EVENT_SCOPES = {"single", "following", "all"}
 
 
@@ -113,10 +115,65 @@ class AgendaApp:
             self.cache_store.clear()
 
 
+def _host_only(value: str | None) -> str:
+    """Return the hostname from a Host/origin value without brackets or port."""
+    text = (value or "").strip().lower()
+    if text.startswith("["):
+        end = text.find("]")
+        return text[1:end] if end != -1 else ""
+    if text.count(":") == 1:
+        return text.split(":", 1)[0]
+    return text
+
+
+def _is_loopback_host(value: str | None) -> bool:
+    return _host_only(value) in _LOOPBACK_HOSTS
+
+
+def _is_loopback_origin(value: str | None) -> bool:
+    if not value:
+        return True
+    parts = urlsplit(value)
+    if parts.scheme not in ("http", "https"):
+        return False
+    return _is_loopback_host(parts.hostname)
+
+
 class _AgendaHandler(BaseHTTPRequestHandler):
     app: AgendaApp
 
+    def _security_error(self) -> tuple[int, str] | None:
+        # The API is loopback-only. Require a loopback Host so DNS rebinding
+        # cannot reach it, reject cross-site Origins, and require JSON so a
+        # simple cross-site form POST cannot mutate state without a preflight.
+        if not _is_loopback_host(self.headers.get("Host")):
+            return 403, "Forbidden host"
+        origin = self.headers.get("Origin")
+        if not _is_loopback_origin(origin):
+            return 403, "Forbidden origin"
+        if self.command in ("POST", "PATCH", "DELETE"):
+            content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0]
+            if content_type.strip().lower() != "application/json":
+                return 415, "Content-Type must be application/json"
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                return 400, "Invalid Content-Length"
+            if length > _MAX_BODY_BYTES:
+                return 413, "Request body too large"
+        return None
+
+    def _reject_unsafe(self) -> bool:
+        error = self._security_error()
+        if error is None:
+            return False
+        status, message = error
+        self._send_json(status, {"error": message})
+        return True
+
     def do_GET(self) -> None:
+        if self._reject_unsafe():
+            return
         try:
             self._route_get()
         except Exception as exc:  # keep the JSON API well-formed on failures
@@ -126,6 +183,8 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             )
 
     def do_POST(self) -> None:
+        if self._reject_unsafe():
+            return
         try:
             self._route_post()
         except Exception as exc:  # keep the JSON API well-formed on failures
@@ -135,6 +194,8 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             )
 
     def do_PATCH(self) -> None:
+        if self._reject_unsafe():
+            return
         try:
             self._route_patch()
         except Exception as exc:  # keep the JSON API well-formed on failures
@@ -144,6 +205,8 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             )
 
     def do_DELETE(self) -> None:
+        if self._reject_unsafe():
+            return
         try:
             self._route_delete()
         except Exception as exc:  # keep the JSON API well-formed on failures
@@ -305,6 +368,8 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except (TypeError, ValueError) as exc:
             raise ValueError("Invalid Content-Length") from exc
+        if length > _MAX_BODY_BYTES:
+            raise ValueError("Request body too large")
         if length <= 0:
             return {}
         raw = self.rfile.read(length)
