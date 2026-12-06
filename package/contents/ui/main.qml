@@ -60,6 +60,8 @@ PlasmoidItem {
         replaceMoonEvents: root.replaceMoonEvents,
         mergeSameEvents: root.mergeSameEvents
     })
+    readonly property var displayedMoonPhases: CalendarMath.moonPhasesForDisplay(
+        root.moonPhases, root.events, root.moonCalendarId, root.showMoonPhases)
     readonly property var calendarMap: {
         var map = {}
         var list = calendars || []
@@ -664,8 +666,7 @@ PlasmoidItem {
                 Layout.fillHeight: true
                 today: root.now
                 events: root.displayEvents
-                moonPhases: root.moonPhases
-                showMoonPhases: root.showMoonPhases
+                moonPhases: root.displayedMoonPhases
                 calendarMap: root.calendarMap
                 darkMode: root.darkMode
 

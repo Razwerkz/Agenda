@@ -320,6 +320,14 @@ Item {
 
                 Text {
                     Layout.fillWidth: true
+                    text: "When off, moon marks appear only on days with Phases of the Moon events."
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    Layout.fillWidth: true
                     visible: !root.moonCalendarAvailable
                     text: "Subscribe to a calendar named \"Phases of the Moon\" to enable these options."
                     color: theme.muted

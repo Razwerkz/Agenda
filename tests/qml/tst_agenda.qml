@@ -652,19 +652,55 @@ TestCase {
         compare(second.color, "#00ff00")
     }
 
-    function test_moon_icons_follow_show_setting() {
+    function test_moon_phases_follow_event_dates_when_not_every_day() {
+        const events = [
+            { id: "m1", calendarId: "moon", summary: "Full moon", allDay: true,
+              start: { date: "2026-12-02" }, end: { date: "2026-12-03" } },
+            { id: "m2", calendarId: "moon", summary: "Overnight", allDay: false,
+              start: { dateTime: "2026-12-05T22:00:00" },
+              end: { dateTime: "2026-12-06T01:00:00" } },
+            { id: "other", calendarId: "c1", summary: "Holiday", allDay: true,
+              start: { date: "2026-12-04" }, end: { date: "2026-12-05" } }
+        ]
+        const dates = CalendarMath.moonEventDates(events, "moon")
+        compare(dates["2026-12-02"], true)
+        compare(dates["2026-12-03"], undefined)
+        compare(dates["2026-12-04"], undefined)
+        compare(dates["2026-12-05"], true)
+        compare(dates["2026-12-06"], true)
+
+        const phases = {
+            "2026-12-02": "full",
+            "2026-12-03": "waning-gibbous",
+            "2026-12-05": "new",
+            "2026-12-06": "waxing-crescent",
+            "2026-12-07": "first-quarter"
+        }
+        const filtered = CalendarMath.moonPhasesForDisplay(phases, events, "moon", false)
+        compare(filtered["2026-12-02"], "full")
+        compare(filtered["2026-12-03"], undefined)
+        compare(filtered["2026-12-05"], "new")
+        compare(filtered["2026-12-06"], "waxing-crescent")
+        compare(filtered["2026-12-07"], undefined)
+        const all = CalendarMath.moonPhasesForDisplay(phases, events, "moon", true)
+        compare(Object.keys(all).length, 5)
+        const none = CalendarMath.moonPhasesForDisplay(phases, events, "", false)
+        compare(Object.keys(none).length, 0)
+
         const row = createTemporaryObject(weekRowComponent, testCase, {
             width: 1440,
             height: 130,
             weekStart: new Date(2026, 10, 29),
             today: new Date(2026, 11, 2),
-            moonPhases: { "2026-12-02": "full" },
-            showMoonPhases: false
+            moonPhases: filtered
         })
         verify(row !== null)
-        const cell = findChild(row, "weekRowDay3")
-        verify(cell !== null)
-        compare(findChild(cell, "moonIcon").visible, false)
+        const eventDay = findChild(row, "weekRowDay3")
+        const otherDay = findChild(row, "weekRowDay4")
+        verify(eventDay !== null)
+        verify(otherDay !== null)
+        compare(findChild(eventDay, "moonIcon").visible, true)
+        compare(findChild(otherDay, "moonIcon").visible, false)
     }
 
     function test_theme_palette_dark_and_light() {

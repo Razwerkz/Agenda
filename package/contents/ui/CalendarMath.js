@@ -342,6 +342,57 @@ function mergeSameEvents(events) {
     return merged
 }
 
+function _dayKey(date) {
+    return date.getFullYear() + "-"
+        + (date.getMonth() + 1 < 10 ? "0" : "") + (date.getMonth() + 1) + "-"
+        + (date.getDate() < 10 ? "0" : "") + date.getDate()
+}
+
+// Dates covered by "Phases of the Moon" events, including multi-day and
+// overnight spans. Used when the icon toggle is off so marks only appear on
+// days the calendar actually marks.
+function moonEventDates(events, moonCalendarId) {
+    var result = {}
+    if (!moonCalendarId) {
+        return result
+    }
+    var source = events || []
+    for (var i = 0; i < source.length; i++) {
+        var event = source[i]
+        if (!event || event.calendarId !== moonCalendarId) {
+            continue
+        }
+        var start = eventStartDay(event)
+        var end = eventEndDay(event)
+        if (!start || !end) {
+            continue
+        }
+        var day = start
+        var guard = 0
+        while (daysBetween(day, end) >= 0 && guard < 3660) {
+            result[_dayKey(day)] = true
+            day = addDays(day, 1)
+            guard++
+        }
+    }
+    return result
+}
+
+function moonPhasesForDisplay(moonPhases, events, moonCalendarId, showEachDay) {
+    var source = moonPhases || {}
+    if (showEachDay) {
+        return source
+    }
+    var eventDates = moonEventDates(events, moonCalendarId)
+    var result = {}
+    for (var key in source) {
+        if (eventDates[key]) {
+            result[key] = source[key]
+        }
+    }
+    return result
+}
+
 function displayEvents(events, options) {
     var opts = options || {}
     var filtered = filterMoonEvents(events, opts.moonCalendarId, opts.replaceMoonEvents)

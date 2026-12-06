@@ -14,7 +14,6 @@ Item {
     // MonthGrid passes its height-fitted basis; standalone use falls back to width.
     property real scaleWidth: width
     property bool darkMode: true
-    property bool showMoonPhases: true
     property bool isLastWeek: false
 
     signal eventClicked(var event, var anchorItem)
@@ -124,7 +123,7 @@ Item {
                 dayDate: modelData
                 isToday: CalendarMath.isSameDay(modelData, root.today)
                 isOtherMonth: !CalendarMath.isSameMonth(modelData, root.today)
-                moonPhase: root.showMoonPhases ? root.phaseFor(modelData) : ""
+                moonPhase: root.phaseFor(modelData)
                 chips: root.dayLayouts[index] ? root.dayLayouts[index].chips : []
                 hiddenCount: root.dayLayouts[index] ? root.dayLayouts[index].hiddenCount : 0
                 barSpace: root.barSpace
