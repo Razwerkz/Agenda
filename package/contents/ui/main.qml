@@ -659,19 +659,25 @@ PlasmoidItem {
                     ColumnLayout {
                         spacing: Style.px(root.width, 2)
 
-                        Text {
-                            text: Format.header(root.now)
-                            color: theme.foreground
-                            font.pixelSize: Style.px(root.width, 20)
-                            font.bold: true
-                        }
+                        RowLayout {
+                            spacing: Style.px(root.width, 8)
 
-                        Text {
-                            text: Format.customClock(root.now, root.clockFormat)
-                            color: theme.muted
-                            font.family: "monospace"
-                            font.pixelSize: Style.px(root.width, 13)
-                            font.letterSpacing: Style.px(root.width, 1.2)
+                            Text {
+                                text: Format.header(root.now)
+                                color: theme.foreground
+                                font.pixelSize: Style.px(root.width, 20)
+                                font.bold: true
+                            }
+
+                            Text {
+                                objectName: "clockText"
+                                Layout.alignment: Qt.AlignVCenter
+                                text: Format.customClock(root.now, root.clockFormat)
+                                color: theme.muted
+                                font.family: "monospace"
+                                font.pixelSize: Style.px(root.width, 13)
+                                font.letterSpacing: Style.px(root.width, 1.2)
+                            }
                         }
 
                         Text {

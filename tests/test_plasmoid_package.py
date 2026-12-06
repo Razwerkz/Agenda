@@ -62,6 +62,8 @@ def test_main_qml_uses_transparent_plasmoid_shell():
     assert "Layout.preferredWidth: 1440" in source
     assert "Layout.preferredHeight: 900" in source
     assert "Format.header(root.now)" in source
+    assert 'objectName: "clockText"' in source
+    assert "Layout.alignment: Qt.AlignVCenter" in source
     assert "Format.customClock(root.now, root.clockFormat)" in source
 
 
@@ -139,6 +141,8 @@ def test_header_has_calendar_icon_beside_date():
     assert 'objectName: "headerCalendarIcon"' in source
     assert 'source: "view-calendar"' in source
     assert "Format.header(root.now)" in source
+    assert 'objectName: "clockText"' in source
+    assert "Layout.alignment: Qt.AlignVCenter" in source
 
 
 def test_header_buttons_mirror_task_keeper_style():
