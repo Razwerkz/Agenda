@@ -496,8 +496,51 @@ TestCase {
         verify(light.muted !== dark.muted)
     }
 
-    function test_day_cell_theme_switches_foreground_and_today() {
-        const dark = createTemporaryObject(dayCellComponent, testCase, {
+    function test_outer_grid_borders_are_hidden() {
+        const interior = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 2)
+        })
+        verify(interior !== null)
+        compare(findChild(interior, "rightBorder").visible, true)
+        compare(findChild(interior, "bottomBorder").visible, true)
+
+        const edge = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 2),
+            isLastColumn: true,
+            isLastRow: true
+        })
+        verify(edge !== null)
+        compare(findChild(edge, "rightBorder").visible, false)
+        compare(findChild(edge, "bottomBorder").visible, false)
+    }
+
+    function test_month_grid_hides_outer_right_and_bottom_borders() {
+        const grid = createTemporaryObject(monthGridComponent, testCase, {
+            width: 1440,
+            height: 900,
+            today: new Date(2026, 11, 2)
+        })
+        verify(grid !== null)
+        for (let row = 0; row < grid.weekCount; row++) {
+            const week = findChild(grid, "weekRow" + row)
+            verify(week !== null)
+            for (let col = 0; col < 7; col++) {
+                const cell = findChild(week, "weekRowDay" + col)
+                verify(cell !== null)
+                compare(findChild(cell, "rightBorder").visible, col < 6)
+                compare(findChild(cell, "bottomBorder").visible,
+                        row < grid.weekCount - 1)
+            }
+        }
+    }
+
+    function test_day_cell_theme_switches_foreground_and_today() {        const dark = createTemporaryObject(dayCellComponent, testCase, {
             width: 200,
             height: 130,
             scaleWidth: 1440,

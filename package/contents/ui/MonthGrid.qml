@@ -81,6 +81,7 @@ Item {
                     moonPhases: root.moonPhases
                     calendarMap: root.calendarMap
                     darkMode: root.darkMode
+                    isLastWeek: index === root.weekCount - 1
 
                     onEventClicked: function (event, anchorItem) {
                         root.eventClicked(event, anchorItem)

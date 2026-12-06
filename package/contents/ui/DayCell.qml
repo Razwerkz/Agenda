@@ -17,6 +17,8 @@ Item {
     signal moreClicked(var date, var anchorItem)
 
     property bool darkMode: true
+    property bool isLastColumn: false
+    property bool isLastRow: false
 
     AgendaTheme {
         id: theme
@@ -66,22 +68,26 @@ Item {
         color: theme.todayTint
     }
 
-    // Hairline column separator.
+    // Hairline column separator; the outer right edge stays clean.
     Rectangle {
+        objectName: "rightBorder"
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: 1
         color: theme.line
+        visible: !root.isLastColumn
     }
 
-    // Hairline row separator.
+    // Hairline row separator; the outer bottom edge stays clean.
     Rectangle {
+        objectName: "bottomBorder"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
         color: theme.line
+        visible: !root.isLastRow
     }
 
     Rectangle {
