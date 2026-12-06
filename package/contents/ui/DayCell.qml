@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 import "Style.js" as Style
 
 Item {
@@ -9,6 +10,7 @@ Item {
     property bool isOtherMonth: false
     property string moonPhase: ""
     property string moonTooltip: ""
+    property var weather: null
     property var chips: []
     property int hiddenCount: 0
     property real barSpace: 0
@@ -37,9 +39,38 @@ Item {
     readonly property real chipGap: Style.px(scaleWidth, 1)
     readonly property real maxChipHeight: Style.px(scaleWidth, 16)
     readonly property real minChipHeight: Math.max(1, Style.px(scaleWidth, 12))
+    readonly property bool hasWeather: weather !== null && weather !== undefined
+        && weather.high !== undefined && weather.low !== undefined
+    readonly property bool hasSunrise: hasWeather && weather.sunrise !== undefined
+        && weather.sunrise !== ""
+    readonly property bool hasSunset: hasWeather && weather.sunset !== undefined
+        && weather.sunset !== ""
+    readonly property real weatherIconSize: Style.px(scaleWidth, 15)
+    readonly property real sunIconSize: Style.px(scaleWidth, 11)
+    readonly property real sunRowHeight: (hasSunrise || hasSunset)
+        ? Style.px(scaleWidth, 14) : 0
+    readonly property real bottomReserve: bottomInset + sunRowHeight
+        + (hiddenCount > 0 ? moreHeight : 0)
+    readonly property string weatherTooltipText: {
+        if (!hasWeather) {
+            return ""
+        }
+        var parts = []
+        if (weather.condition) {
+            parts.push("" + weather.condition)
+        }
+        parts.push("High " + weather.high + "°F · Low " + weather.low + "°F")
+        if (weather.precipitation !== undefined && weather.precipitation !== null) {
+            parts.push("Precipitation " + weather.precipitation + "%")
+        }
+        if (weather.wind !== undefined && weather.wind !== null) {
+            parts.push("Wind " + weather.wind + " mph")
+        }
+        return parts.join("\n")
+    }
     readonly property real chipTop: dateRowHeight + barSpace
     readonly property real chipsAreaHeight: Math.max(0, height - chipTop
-        - (hiddenCount > 0 ? moreHeight + bottomInset : bottomInset))
+        - bottomReserve)
     // Shrink chips just enough that every chip layoutWeek returned stays
     // visible; at the target-size 130 px cell this stays around 15-16 px.
     readonly property real chipHeight: {
@@ -131,6 +162,7 @@ Item {
     }
 
     MoonIcon {
+        id: moonIcon
         objectName: "moonIcon"
         anchors.right: parent.right
         anchors.top: parent.top
@@ -145,6 +177,139 @@ Item {
         visible: root.moonPhase !== ""
     }
 
+    Row {
+        id: weatherBadge
+        objectName: "weatherBadge"
+        anchors.left: parent.left
+        anchors.leftMargin: root.padding + root.numberSize + Style.px(root.scaleWidth, 5)
+        anchors.right: moonIcon.left
+        anchors.rightMargin: Style.px(root.scaleWidth, 4)
+        anchors.top: parent.top
+        anchors.topMargin: root.padding
+        height: root.numberSize
+        spacing: Style.px(root.scaleWidth, 3)
+        visible: root.hasWeather
+        opacity: root.isOtherMonth ? 0.34 : 0.6
+
+        Item {
+            width: root.weatherIconSize
+            height: root.numberSize
+
+            WeatherIcon {
+                id: weatherIcon
+                objectName: "weatherIcon"
+                anchors.centerIn: parent
+                width: root.weatherIconSize
+                height: root.weatherIconSize
+                condition: root.weather ? root.weather.icon : ""
+                darkMode: root.darkMode
+            }
+        }
+
+        Text {
+            objectName: "weatherText"
+            width: Math.max(0, weatherBadge.width - root.weatherIconSize
+                - weatherBadge.spacing)
+            height: root.numberSize
+            text: root.hasWeather
+                ? root.weather.high + "/" + root.weather.low + "°F" : ""
+            color: theme.foreground
+            font.pixelSize: Style.px(root.scaleWidth, 15)
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            maximumLineCount: 1
+        }
+
+        HoverHandler {
+            id: weatherHover
+        }
+
+        QQC2.ToolTip {
+            objectName: "weatherTooltip"
+            visible: weatherHover.hovered && root.hasWeather
+            text: root.weatherTooltipText
+            delay: 400
+        }
+    }
+
+    Row {
+        id: sunriseRow
+        objectName: "sunriseRow"
+        visible: root.hasSunrise
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: root.padding
+        anchors.bottomMargin: root.bottomInset
+        height: root.sunRowHeight
+        spacing: Style.px(root.scaleWidth, 3)
+        opacity: root.isOtherMonth ? 0.34 : 0.58
+
+        SunEventIcon {
+            width: root.sunIconSize
+            height: root.sunIconSize
+            sunrise: true
+            darkMode: root.darkMode
+        }
+
+        Text {
+            objectName: "sunriseTime"
+            text: root.hasSunrise ? root.weather.sunrise : ""
+            color: theme.foreground
+            font.pixelSize: Style.px(root.scaleWidth, 9)
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        HoverHandler {
+            id: sunriseHover
+        }
+
+        QQC2.ToolTip {
+            objectName: "sunriseTooltip"
+            visible: sunriseHover.hovered && root.hasSunrise
+            text: root.hasSunrise ? "Sunrise " + root.weather.sunrise : ""
+            delay: 400
+        }
+    }
+
+    Row {
+        id: sunsetRow
+        objectName: "sunsetRow"
+        visible: root.hasSunset
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: root.padding
+        anchors.bottomMargin: root.bottomInset
+        height: root.sunRowHeight
+        spacing: Style.px(root.scaleWidth, 3)
+        opacity: root.isOtherMonth ? 0.34 : 0.58
+
+        Text {
+            objectName: "sunsetTime"
+            text: root.hasSunset ? root.weather.sunset : ""
+            color: theme.foreground
+            font.pixelSize: Style.px(root.scaleWidth, 9)
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        SunEventIcon {
+            width: root.sunIconSize
+            height: root.sunIconSize
+            sunrise: false
+            darkMode: root.darkMode
+        }
+
+        HoverHandler {
+            id: sunsetHover
+        }
+
+        QQC2.ToolTip {
+            objectName: "sunsetTooltip"
+            visible: sunsetHover.hovered && root.hasSunset
+            text: root.hasSunset ? "Sunset " + root.weather.sunset : ""
+            delay: 400
+        }
+    }
+
     // Chips sit below the bar lanes; a bottom `+N more` label counts every
     // hidden bar and chip for this day.
     Text {
@@ -155,7 +320,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.leftMargin: root.padding
         anchors.rightMargin: root.padding
-        anchors.bottomMargin: root.bottomInset
+        anchors.bottomMargin: root.bottomInset + root.sunRowHeight
         height: root.moreHeight
         verticalAlignment: Text.AlignVCenter
         text: "+" + root.hiddenCount + " more"
@@ -178,7 +343,8 @@ Item {
         anchors.topMargin: root.chipTop
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.hiddenCount > 0
-            ? root.moreHeight + root.bottomInset : root.bottomInset
+            ? root.moreHeight + root.bottomInset + root.sunRowHeight
+            : root.bottomInset + root.sunRowHeight
         opacity: root.isOtherMonth ? 0.42 : 1.0
         clip: true
 

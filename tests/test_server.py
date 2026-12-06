@@ -113,6 +113,21 @@ class FakeCalendarService:
         self.delete_calls.append((calendar_id, event_id, scope))
 
 
+class FakeWeatherService:
+    def __init__(self, result=None, error=None):
+        self.result = result or {"provider": "open-meteo", "days": {}}
+        self.error = error
+        self.calls = []
+
+    def get_forecast(self, provider, weather_location, astronomy_location, start, end):
+        self.calls.append(
+            (provider, weather_location, astronomy_location, start, end)
+        )
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
 class BlockingCalendarService(FakeCalendarService):
     """Holds a sync inside fetch_state until the test releases it."""
 
@@ -322,6 +337,49 @@ def test_post_auth_login_and_logout_call_service(tmp_path):
     assert status == 200
     assert body == {"authenticated": False}
     assert fake_service.logout_calls == 1
+
+
+def test_weather_route_uses_provider_and_range(tmp_path):
+    weather = FakeWeatherService({
+        "provider": "open-meteo",
+        "days": {"2026-12-06": {"high": 52, "low": 38}}
+    })
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), None,
+        weather_service=weather
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _get(
+            server,
+            "/api/weather?weather_location=Louisville&astronomy_location=Frankfort"
+            "&start=2026-12-06&end=2026-12-07"
+        )
+    finally:
+        server.shutdown(); thread.join()
+    assert status == 200
+    assert body["days"]["2026-12-06"]["high"] == 52
+    assert weather.calls == [
+        ("open-meteo", "Louisville", "Frankfort", date(2026, 12, 6),
+         date(2026, 12, 7))
+    ]
+
+
+def test_weather_route_requires_location_and_reports_provider_errors(tmp_path):
+    app = AgendaApp(
+        CredentialStore("test"), CacheStore(tmp_path / "cache.json"), None,
+        weather_service=FakeWeatherService(error=RuntimeError("upstream down"))
+    )
+    server, thread = _start(app)
+    try:
+        status, body = _get(server, "/api/weather")
+        assert status == 400
+        assert "weather_location" in body["error"]
+        status, body = _get(server, "/api/weather?weather_location=Louisville")
+        assert status == 502
+        assert body == {"error": "upstream down"}
+    finally:
+        server.shutdown(); thread.join()
 
 
 def test_sign_out_clears_cached_calendars_and_events(tmp_path):

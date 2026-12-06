@@ -9,6 +9,7 @@ Item {
     property var events: []
     property var moonPhases: ({})
     property var moonDetails: ({})
+    property var weather: ({})
     property var calendarMap: ({})
     property bool darkMode: true
 
@@ -81,6 +82,7 @@ Item {
                     events: root.events
                     moonPhases: root.moonPhases
                     moonDetails: root.moonDetails
+                    weather: root.weather
                     calendarMap: root.calendarMap
                     darkMode: root.darkMode
                     isLastWeek: index === root.weekCount - 1

@@ -28,10 +28,12 @@ _EVENT_SCOPES = {"single", "following", "all"}
 class AgendaApp:
     """Application state and operations exposed by the HTTP routes."""
 
-    def __init__(self, cred_store, cache_store, calendar_service):
+    def __init__(self, cred_store, cache_store, calendar_service,
+                 weather_service=None):
         self.cred_store = cred_store
         self.cache_store = cache_store
         self.calendar_service = calendar_service
+        self.weather_service = weather_service
         self._cache_lock = threading.Lock()
         self._sync_condition = threading.Condition()
         self._syncing = False
@@ -57,6 +59,20 @@ class AgendaApp:
             auth.setdefault("account", None)
             state["auth"] = auth
         return state
+
+    def get_weather(
+        self,
+        provider: str,
+        weather_location: str,
+        astronomy_location: str,
+        start: date,
+        end: date,
+    ) -> dict[str, Any]:
+        if self.weather_service is None:
+            raise RuntimeError("Weather service unavailable")
+        return self.weather_service.get_forecast(
+            provider, weather_location, astronomy_location, start, end
+        )
 
     def sync(self) -> dict[str, Any]:
         if self.calendar_service is None:
@@ -221,8 +237,42 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             self._send_json(200, self.app.get_health())
         elif path == "/api/state":
             self._send_json(200, self.app.get_state())
+        elif path == "/api/weather":
+            self._handle_weather()
         else:
             self._send_json(404, {"error": "Not found"})
+
+    def _handle_weather(self) -> None:
+        query = parse_qs(urlsplit(self.path).query)
+
+        def first(name: str, default: str = "") -> str:
+            values = query.get(name) or []
+            return values[0] if values else default
+
+        weather_location = first("weather_location").strip()
+        if not weather_location:
+            self._send_json(400, {"error": "weather_location is required"})
+            return
+        provider = first("provider", "open-meteo").strip() or "open-meteo"
+        astronomy_location = first("astronomy_location", weather_location).strip()
+        default_start, default_end = month_grid_range(date.today())
+        try:
+            start = date.fromisoformat(first("start", default_start.isoformat()))
+            end = date.fromisoformat(first("end", default_end.isoformat()))
+        except ValueError:
+            self._send_json(400, {"error": "start and end must be ISO dates"})
+            return
+        try:
+            result = self.app.get_weather(
+                provider, weather_location, astronomy_location, start, end
+            )
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc) or "Invalid weather request"})
+            return
+        except Exception as exc:
+            self._send_json(502, {"error": str(exc) or "Weather fetch failed"})
+            return
+        self._send_json(200, result)
 
     def _route_post(self) -> None:
         path = urlsplit(self.path).path
@@ -423,8 +473,13 @@ def main() -> None:
 
     cred_store = CredentialStore()
     cache_store = CacheStore()
+    from .weather import WeatherService
+
     calendar_service = CalendarService(cred_store)
-    app = AgendaApp(cred_store, cache_store, calendar_service)
+    weather_service = WeatherService()
+    app = AgendaApp(
+        cred_store, cache_store, calendar_service, weather_service=weather_service
+    )
     server = make_server(args.host, args.port, app)
     try:
         server.serve_forever()

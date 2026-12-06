@@ -11,6 +11,7 @@ Item {
     property date today: new Date()
     property var moonPhases: ({})
     property var moonDetails: ({})
+    property var weather: ({})
     property var calendarMap: ({})
     // MonthGrid passes its height-fitted basis; standalone use falls back to width.
     property real scaleWidth: width
@@ -72,6 +73,11 @@ Item {
             return ""
         }
         return root.moonPhases[Format.isoDate(date)] || ""
+    }
+
+    function weatherFor(date) {
+        var key = Format.isoDate(date)
+        return root.weather && root.weather[key] ? root.weather[key] : null
     }
 
     function moonTooltipFor(date) {
@@ -141,6 +147,7 @@ Item {
                 isOtherMonth: !CalendarMath.isSameMonth(modelData, root.today)
                 moonPhase: root.phaseFor(modelData)
                 moonTooltip: root.moonTooltipFor(modelData)
+                weather: root.weatherFor(modelData)
                 chips: root.dayLayouts[index] ? root.dayLayouts[index].chips : []
                 hiddenCount: root.dayLayouts[index] ? root.dayLayouts[index].hiddenCount : 0
                 barSpace: root.barSpace

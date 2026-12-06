@@ -55,6 +55,16 @@ PlasmoidItem {
     property bool showMoonPhases: Plasmoid.configuration.showMoonPhases !== false
     property bool mergeSameEvents: Plasmoid.configuration.mergeSameEvents === true
     property string clockFormat: Plasmoid.configuration.clockFormat || "yyyyMMdd HHmmss"
+    property bool weatherEnabled: Plasmoid.configuration.weatherEnabled === true
+    property string weatherProvider: Plasmoid.configuration.weatherProvider || "open-meteo"
+    property string weatherLocation: Plasmoid.configuration.weatherLocation || ""
+    property string astronomyLocation: Plasmoid.configuration.astronomyLocation || ""
+    property var weatherReport: ({})
+    readonly property var weatherDays: weatherReport && weatherReport.days
+        ? weatherReport.days : ({})
+    property bool weatherLoading: false
+    property string weatherError: ""
+    property int weatherSerial: 0
     readonly property var displayEvents: CalendarMath.displayEvents(root.visibleEvents, {
         moonCalendarId: root.moonCalendarId,
         replaceMoonEvents: root.replaceMoonEvents,
@@ -525,11 +535,55 @@ PlasmoidItem {
         root.sync()
     }
 
+    function refreshWeather() {
+        var serial = root.weatherSerial + 1
+        root.weatherSerial = serial
+        if (!root.weatherEnabled) {
+            root.weatherReport = ({})
+            root.weatherLoading = false
+            root.weatherError = ""
+            return
+        }
+        if (root.weatherLocation.trim() === "") {
+            root.weatherReport = ({})
+            root.weatherLoading = false
+            root.weatherError = "Set a weather location in settings"
+            return
+        }
+        root.weatherLoading = true
+        var path = "/api/weather?provider=" + encodeURIComponent(root.weatherProvider)
+                + "&weather_location=" + encodeURIComponent(root.weatherLocation)
+                + "&astronomy_location=" + encodeURIComponent(
+                    root.astronomyLocation.trim() !== ""
+                        ? root.astronomyLocation : root.weatherLocation)
+        if (root.rangeStart !== "") {
+            path += "&start=" + encodeURIComponent(root.rangeStart)
+        }
+        if (root.rangeEnd !== "") {
+            path += "&end=" + encodeURIComponent(root.rangeEnd)
+        }
+        api.request("GET", path, null, function (status, data) {
+            if (serial !== root.weatherSerial) {
+                return
+            }
+            root.weatherLoading = false
+            if (status === 200 && data && data.days) {
+                root.weatherReport = data
+                root.weatherError = ""
+            } else {
+                root.weatherReport = ({})
+                root.weatherError = (data && data.error)
+                    ? "" + data.error : "Weather unavailable"
+            }
+        }, 30000)
+    }
+
     Component.onCompleted: {
         root.lastDateKey = Format.isoDate(root.now)
         // loadState triggers the first sync once the backend confirms that a
         // usable token exists, avoiding a doomed POST when signed out.
         loadState()
+        refreshWeather()
     }
 
     Timer {
@@ -548,6 +602,7 @@ PlasmoidItem {
                 } else {
                     root.loadState()
                 }
+                root.refreshWeather()
             }
         }
     }
@@ -565,6 +620,7 @@ PlasmoidItem {
                 // without triggering a red "not authenticated" error.
                 root.loadState()
             }
+            root.refreshWeather()
         }
     }
 
@@ -671,6 +727,7 @@ PlasmoidItem {
                 events: root.displayEvents
                 moonPhases: root.displayedMoonPhases
                 moonDetails: root.moonDetails
+                weather: root.weatherDays
                 calendarMap: root.calendarMap
                 darkMode: root.darkMode
 
@@ -708,6 +765,10 @@ PlasmoidItem {
             showMoonPhases: root.showMoonPhases
             mergeSameEvents: root.mergeSameEvents
             clockFormat: root.clockFormat
+            weatherEnabled: root.weatherEnabled
+            weatherProvider: root.weatherProvider
+            weatherLocation: root.weatherLocation
+            astronomyLocation: root.astronomyLocation
 
             onSignInRequested: function (clientConfigText) {
                 root.signIn(clientConfigText)
@@ -726,6 +787,22 @@ PlasmoidItem {
             }
             onClockFormatEdited: function (format) {
                 Plasmoid.configuration.clockFormat = format
+            }
+            onWeatherEnabledToggled: function (enabled) {
+                Plasmoid.configuration.weatherEnabled = enabled
+                Qt.callLater(root.refreshWeather)
+            }
+            onWeatherProviderSelected: function (provider) {
+                Plasmoid.configuration.weatherProvider = provider
+                Qt.callLater(root.refreshWeather)
+            }
+            onWeatherLocationEdited: function (location) {
+                Plasmoid.configuration.weatherLocation = location
+                Qt.callLater(root.refreshWeather)
+            }
+            onAstronomyLocationEdited: function (location) {
+                Plasmoid.configuration.astronomyLocation = location
+                Qt.callLater(root.refreshWeather)
             }
             onSignOutRequested: root.signOutConfirmOpen = true
             onRefreshRequested: root.refreshNow()

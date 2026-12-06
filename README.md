@@ -98,6 +98,18 @@ Open the gear and use **Appearance** to customize the HUD:
 - **Clock format** accepts Qt date/time tokens such as `yyyy`, `MM`, `dd`,
   `HH`, `mm`, `ss`, `ddd`, and `MMM`. The default is `yyyyMMdd HHmmss`.
 
+## Weather
+
+Settings → Appearance → Weather enables the Open-Meteo forecast (no API key).
+Enter a weather location such as `Louisville, KY`; the sunrise/sunset location
+can be left blank to reuse it. Each day cell shows a condition icon and the
+high/low in °F when a forecast is available, with sunrise and sunset times in
+the bottom corners. Hover the weather line or sun times for more details.
+
+Open-Meteo's daily forecast is limited to roughly the next 16 days, so dates
+beyond that horizon have no weather line. The provider selector is a drop-down
+so future providers can be added without changing the layout.
+
 ## Google Cloud setup
 
 Agenda signs in with a desktop OAuth client and requests the full Google

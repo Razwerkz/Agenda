@@ -21,6 +21,10 @@ Item {
     property bool showMoonPhases: true
     property bool mergeSameEvents: false
     property string clockFormat: "yyyyMMdd HHmmss"
+    property bool weatherEnabled: false
+    property string weatherProvider: "open-meteo"
+    property string weatherLocation: ""
+    property string astronomyLocation: ""
 
     signal signInRequested(string clientConfigText)
     signal signOutRequested()
@@ -32,6 +36,10 @@ Item {
     signal showMoonPhasesToggled(bool show)
     signal mergeSameEventsToggled(bool merge)
     signal clockFormatEdited(string format)
+    signal weatherEnabledToggled(bool enabled)
+    signal weatherProviderSelected(string provider)
+    signal weatherLocationEdited(string location)
+    signal astronomyLocationEdited(string location)
 
     AgendaTheme {
         id: theme
@@ -389,6 +397,94 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: "Preview: " + Format.customClock(new Date(), root.clockFormat)
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    text: "WEATHER"
+                    color: theme.muted
+                    font.pixelSize: 11
+                    font.letterSpacing: 1.4
+                    font.weight: Font.DemiBold
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Show weather in day cells"
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    QQC2.Switch {
+                        objectName: "weatherEnabledToggle"
+                        checked: root.weatherEnabled
+                        onToggled: root.weatherEnabledToggled(checked)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        text: "Provider"
+                        color: theme.muted
+                        font.pixelSize: 12
+                    }
+
+                    QQC2.ComboBox {
+                        objectName: "weatherProviderCombo"
+                        Layout.fillWidth: true
+                        model: ["Open-Meteo"]
+                        currentIndex: 0
+                        onActivated: root.weatherProviderSelected("open-meteo")
+                    }
+                }
+
+                QQC2.TextField {
+                    objectName: "weatherLocationField"
+                    Layout.fillWidth: true
+                    text: root.weatherLocation
+                    placeholderText: "Weather location (city, region)"
+                    color: theme.foreground
+                    placeholderTextColor: theme.muted
+                    selectByMouse: true
+                    onEditingFinished: root.weatherLocationEdited(text)
+                    background: Rectangle {
+                        color: theme.inputBackground
+                        border.width: 1
+                        border.color: theme.line
+                        radius: 8
+                    }
+                }
+
+                QQC2.TextField {
+                    objectName: "astronomyLocationField"
+                    Layout.fillWidth: true
+                    text: root.astronomyLocation
+                    placeholderText: "Sunrise/sunset location (blank = weather)"
+                    color: theme.foreground
+                    placeholderTextColor: theme.muted
+                    selectByMouse: true
+                    onEditingFinished: root.astronomyLocationEdited(text)
+                    background: Rectangle {
+                        color: theme.inputBackground
+                        border.width: 1
+                        border.color: theme.line
+                        radius: 8
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Open-Meteo needs no API key. Weather appears only for dates the provider forecasts."
                     color: theme.muted
                     font.pixelSize: 10
                     wrapMode: Text.WordWrap

@@ -26,6 +26,8 @@ REQUIRED_FILES = [
     PACKAGE / "contents" / "ui" / "EventEditor.qml",
     PACKAGE / "contents" / "ui" / "RecurrenceEditor.qml",
     PACKAGE / "contents" / "ui" / "AgendaTheme.qml",
+    PACKAGE / "contents" / "ui" / "WeatherIcon.qml",
+    PACKAGE / "contents" / "ui" / "SunEventIcon.qml",
 ]
 
 
@@ -125,6 +127,30 @@ def test_moon_merge_and_clock_setting_wiring():
     assert "enabled: root.moonCalendarAvailable" in settings
 
 
+def test_weather_setting_and_render_wiring():
+    main = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "refreshWeather" in main
+    assert "/api/weather" in main
+    assert "weatherEnabled" in main
+    assert "weatherProvider" in main
+    assert "weatherLocation" in main
+    assert "astronomyLocation" in main
+    assert "weather: root.weatherDays" in main
+
+    settings = (PACKAGE / "contents" / "ui" / "SettingsOverlay.qml").read_text(
+        encoding="utf-8"
+    )
+    assert 'objectName: "weatherEnabledToggle"' in settings
+    assert 'objectName: "weatherProviderCombo"' in settings
+    assert 'objectName: "weatherLocationField"' in settings
+    assert 'objectName: "astronomyLocationField"' in settings
+
+    cell = (PACKAGE / "contents" / "ui" / "DayCell.qml").read_text(encoding="utf-8")
+    assert 'objectName: "weatherBadge"' in cell
+    assert 'objectName: "sunriseRow"' in cell
+    assert 'objectName: "sunsetRow"' in cell
+
+
 def test_main_qml_wires_detail_delete_and_day_list():
     source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     assert "EventDetailCard {" in source
@@ -192,6 +218,10 @@ def test_config_contract():
     assert entries["showMoonPhases"] == ("Bool", "true")
     assert entries["mergeSameEvents"] == ("Bool", "false")
     assert entries["clockFormat"] == ("String", "yyyyMMdd HHmmss")
+    assert entries["weatherEnabled"] == ("Bool", "false")
+    assert entries["weatherProvider"] == ("String", "open-meteo")
+    assert entries["weatherLocation"] == ("String", "")
+    assert entries["astronomyLocation"] == ("String", "")
 
     config_qml = (PACKAGE / "contents" / "config" / "config.qml").read_text(encoding="utf-8")
     assert "ConfigModel" in config_qml

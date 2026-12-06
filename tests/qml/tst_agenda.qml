@@ -61,6 +61,26 @@ TestCase {
         signalName: "clockFormatEdited"
     }
 
+    SignalSpy {
+        id: weatherEnabledSpy
+        signalName: "weatherEnabledToggled"
+    }
+
+    SignalSpy {
+        id: weatherProviderSpy
+        signalName: "weatherProviderSelected"
+    }
+
+    SignalSpy {
+        id: weatherLocationSpy
+        signalName: "weatherLocationEdited"
+    }
+
+    SignalSpy {
+        id: astronomyLocationSpy
+        signalName: "astronomyLocationEdited"
+    }
+
     Component {
         id: agendaThemeComponent
         AgendaTheme {}
@@ -760,6 +780,63 @@ TestCase {
         compare(nextIcon.tooltipText, "Waning gibbous")
     }
 
+    function test_weather_badge_and_sun_times_render() {
+        const weather = {
+            icon: "partly",
+            condition: "Partly cloudy",
+            high: 52,
+            low: 38,
+            precipitation: 10,
+            wind: 7,
+            sunrise: "07:32",
+            sunset: "17:22"
+        }
+        const cell = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 6),
+            weather: weather
+        })
+        verify(cell !== null)
+        wait(20)
+        const badge = findChild(cell, "weatherBadge")
+        verify(badge !== null)
+        compare(badge.visible, true)
+        compare(findChild(cell, "weatherText").text, "52/38°F")
+        compare(findChild(cell, "weatherText").font.pixelSize, 15)
+        compare(findChild(cell, "weatherIcon").width, 15)
+        compare(findChild(cell, "sunriseTime").text, "07:32")
+        compare(findChild(cell, "sunsetTime").text, "17:22")
+        const sunrise = findChild(cell, "sunriseRow")
+        const sunset = findChild(cell, "sunsetRow")
+        verify(sunrise.x < cell.width / 2)
+        verify(sunset.x > cell.width / 2)
+
+        const tooltip = findChild(cell, "weatherTooltip")
+        verify(tooltip !== null)
+        verify(tooltip.text.indexOf("Partly cloudy") !== -1)
+        verify(tooltip.text.indexOf("High 52°F") !== -1)
+        verify(tooltip.text.indexOf("Low 38°F") !== -1)
+        mouseMove(badge, badge.width / 2, badge.height / 2)
+        wait(500)
+        compare(tooltip.visible, true)
+    }
+
+    function test_weather_hidden_without_data() {
+        const cell = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 6)
+        })
+        verify(cell !== null)
+        compare(findChild(cell, "weatherBadge").visible, false)
+        compare(findChild(cell, "sunriseRow").visible, false)
+        compare(findChild(cell, "sunsetRow").visible, false)
+        compare(cell.sunRowHeight, 0)
+    }
+
     function test_theme_palette_dark_and_light() {
         const dark = createTemporaryObject(agendaThemeComponent, testCase, {
             darkMode: true
@@ -950,6 +1027,49 @@ TestCase {
         field.text = "ddd HH:mm"
         compare(clockFormatSpy.count, 1)
         compare(clockFormatSpy.signalArguments[0][0], "ddd HH:mm")
+    }
+
+    function test_settings_weather_controls_emit() {
+        const overlay = createTemporaryObject(settingsOverlayComponent, testCase, {
+            weatherEnabled: false,
+            weatherLocation: "Louisville",
+            astronomyLocation: "Frankfort"
+        })
+        verify(overlay !== null)
+        weatherEnabledSpy.target = overlay
+        weatherProviderSpy.target = overlay
+        weatherLocationSpy.target = overlay
+        astronomyLocationSpy.target = overlay
+        weatherEnabledSpy.clear()
+        weatherProviderSpy.clear()
+        weatherLocationSpy.clear()
+        astronomyLocationSpy.clear()
+
+        const toggle = findChild(overlay, "weatherEnabledToggle")
+        verify(toggle !== null)
+        wait(20)
+        mouseClick(toggle)
+        compare(weatherEnabledSpy.count, 1)
+        compare(weatherEnabledSpy.signalArguments[0][0], true)
+
+        const provider = findChild(overlay, "weatherProviderCombo")
+        verify(provider !== null)
+        compare(provider.count, 1)
+
+        const weatherField = findChild(overlay, "weatherLocationField")
+        const astronomyField = findChild(overlay, "astronomyLocationField")
+        verify(weatherField !== null)
+        verify(astronomyField !== null)
+        compare(weatherField.text, "Louisville")
+        compare(astronomyField.text, "Frankfort")
+        weatherField.text = "Nashville"
+        weatherField.editingFinished()
+        astronomyField.text = "Memphis"
+        astronomyField.editingFinished()
+        compare(weatherLocationSpy.count, 1)
+        compare(weatherLocationSpy.signalArguments[0][0], "Nashville")
+        compare(astronomyLocationSpy.count, 1)
+        compare(astronomyLocationSpy.signalArguments[0][0], "Memphis")
     }
 
     function test_settings_close_button_follows_theme() {
