@@ -16,6 +16,13 @@ Item {
     signal eventClicked(var event, var anchorItem)
     signal moreClicked(var date, var anchorItem)
 
+    property bool darkMode: true
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
+
     // px() is calibrated to the whole grid width; a cell is only 1/7 of it.
     property real scaleWidth: width
     readonly property real padding: Style.px(scaleWidth, 8)
@@ -56,7 +63,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         visible: root.isToday
-        color: Style.hexToRgba("#ffffff", 0.035)
+        color: theme.todayTint
     }
 
     // Hairline column separator.
@@ -65,7 +72,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: 1
-        color: Style.line
+        color: theme.line
     }
 
     // Hairline row separator.
@@ -74,7 +81,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: Style.line
+        color: theme.line
     }
 
     Rectangle {
@@ -86,7 +93,7 @@ Item {
         width: root.numberSize
         height: root.numberSize
         radius: width / 2
-        color: Style.white
+        color: theme.todayBackground
         visible: root.isToday
     }
 
@@ -101,7 +108,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         text: root.dayDate.getDate()
-        color: root.isToday ? "#111111" : Style.white
+        color: root.isToday ? theme.todayForeground : theme.foreground
         opacity: root.isOtherMonth ? 0.34 : 1.0
         font.pixelSize: Style.px(root.scaleWidth, 15)
         font.weight: root.isToday ? Font.DemiBold : Font.Normal
@@ -116,6 +123,7 @@ Item {
         width: Style.px(root.scaleWidth, 13)
         height: width
         phase: root.moonPhase
+        darkMode: root.darkMode
         opacity: 0.55
         visible: root.moonPhase !== ""
     }
@@ -134,7 +142,7 @@ Item {
         height: root.moreHeight
         verticalAlignment: Text.AlignVCenter
         text: "+" + root.hiddenCount + " more"
-        color: Style.muted
+        color: theme.muted
         opacity: root.isOtherMonth ? 0.42 : 1.0
         font.pixelSize: Style.px(root.scaleWidth, 10)
         visible: root.hiddenCount > 0
@@ -171,6 +179,7 @@ Item {
                     event: modelData
                     calendarColor: root.calendarColorFor(modelData)
                     scaleWidth: root.scaleWidth
+                    darkMode: root.darkMode
 
                     onClicked: function (event, anchorItem) {
                         root.eventClicked(event, anchorItem)

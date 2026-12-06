@@ -25,6 +25,7 @@ REQUIRED_FILES = [
     PACKAGE / "contents" / "ui" / "DayEventsList.qml",
     PACKAGE / "contents" / "ui" / "EventEditor.qml",
     PACKAGE / "contents" / "ui" / "RecurrenceEditor.qml",
+    PACKAGE / "contents" / "ui" / "AgendaTheme.qml",
 ]
 
 
@@ -79,6 +80,26 @@ def test_main_qml_auth_wiring_survives_sign_out():
     assert "root.sync()" in source
     assert "/api/auth/logout" in source
     assert 'objectName: "offlineBadge"' in source
+
+
+def test_dark_mode_setting_and_theme_wiring():
+    main = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert "property bool darkMode: Plasmoid.configuration.darkMode !== false" in main
+    assert "AgendaTheme {" in main
+    assert "darkMode: root.darkMode" in main
+
+    settings = (PACKAGE / "contents" / "ui" / "SettingsOverlay.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "property bool darkMode" in settings
+    assert 'objectName: "darkModeToggle"' in settings
+    assert "darkModeToggled" in settings
+
+    theme = (PACKAGE / "contents" / "ui" / "AgendaTheme.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "property bool darkMode" in theme
+    assert "#ffffff" in theme and "#111111" in theme
 
 
 def test_main_qml_wires_detail_delete_and_day_list():
@@ -143,6 +164,7 @@ def test_config_contract():
     assert entries["port"] == ("Int", "49153")
     assert entries["syncIntervalSeconds"] == ("Int", "900")
     assert entries["hiddenCalendarIds"] == ("StringList", "")
+    assert entries["darkMode"] == ("Bool", "true")
 
     config_qml = (PACKAGE / "contents" / "config" / "config.qml").read_text(encoding="utf-8")
     assert "ConfigModel" in config_qml

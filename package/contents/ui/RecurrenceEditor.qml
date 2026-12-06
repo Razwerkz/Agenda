@@ -18,8 +18,14 @@ ColumnLayout {
     property var spec: null
     property date startDate: new Date()
     property bool changed: false
+    property bool darkMode: true
 
     property int presetIndex: 0
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
     property string frequency: "NONE"
     property int interval: 1
     property var weekdays: []
@@ -445,7 +451,7 @@ ColumnLayout {
 
         Text {
             text: "Repeat"
-            color: Style.white
+            color: theme.foreground
             font.pixelSize: 13
         }
 
@@ -474,7 +480,7 @@ ColumnLayout {
 
             Text {
                 text: "Repeat every"
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: 12
             }
 
@@ -498,7 +504,7 @@ ColumnLayout {
 
             Text {
                 text: "Interval"
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: 12
             }
 
@@ -547,7 +553,7 @@ ColumnLayout {
 
             Text {
                 text: "Ends"
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: 12
             }
 
@@ -573,7 +579,7 @@ ColumnLayout {
 
             Text {
                 text: "On"
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: 12
             }
 
@@ -592,7 +598,7 @@ ColumnLayout {
 
             Text {
                 text: "After"
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: 12
             }
 
@@ -612,7 +618,7 @@ ColumnLayout {
 
             Text {
                 text: "occurrences"
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: 12
             }
         }

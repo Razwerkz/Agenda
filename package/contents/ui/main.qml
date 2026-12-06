@@ -19,6 +19,7 @@ PlasmoidItem {
     Layout.preferredHeight: 900
 
     property date now: new Date()
+    property bool darkMode: Plasmoid.configuration.darkMode !== false
 
     property var calendars: []
     property var events: []
@@ -102,6 +103,11 @@ PlasmoidItem {
 
     SessionEpoch {
         id: sessionEpoch
+    }
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
     }
 
     function applyState(data) {
@@ -558,14 +564,14 @@ PlasmoidItem {
 
                     Text {
                         text: Format.header(root.now)
-                        color: Style.white
+                        color: theme.foreground
                         font.pixelSize: Style.px(root.width, 26)
                         font.weight: Font.DemiBold
                     }
 
                     Text {
                         text: Format.clock(root.now)
-                        color: Style.muted
+                        color: theme.muted
                         font.family: "monospace"
                         font.pixelSize: Style.px(root.width, 13)
                         font.letterSpacing: Style.px(root.width, 1.2)
@@ -582,7 +588,7 @@ PlasmoidItem {
                                 : root.lastError)
                         color: (root.authenticated && root.backendOnline
                                 && !root.isSyncing && root.lastError !== "")
-                            ? "#f2a6a6" : Style.muted
+                            ? theme.error : theme.muted
                         font.pixelSize: Style.px(root.width, 12)
                         elide: Text.ElideRight
                     }
@@ -619,7 +625,7 @@ PlasmoidItem {
                         id: offlineBadgeText
                         anchors.centerIn: parent
                         text: "Offline"
-                        color: "#f2a6a6"
+                        color: theme.error
                         font.pixelSize: Style.px(root.width, 11)
                     }
                 }
@@ -639,6 +645,7 @@ PlasmoidItem {
                 events: root.visibleEvents
                 moonPhases: root.moonPhases
                 calendarMap: root.calendarMap
+                darkMode: root.darkMode
 
                 onEventClicked: function (event, anchorItem) {
                     root.openEventDetail(event, anchorItem)
@@ -668,9 +675,13 @@ PlasmoidItem {
             lastError: root.lastError
             backendOnline: root.backendOnline
             busy: root.isSyncing || root.authBusy
+            darkMode: root.darkMode
 
             onSignInRequested: function (clientConfigText) {
                 root.signIn(clientConfigText)
+            }
+            onDarkModeToggled: function (dark) {
+                Plasmoid.configuration.darkMode = dark
             }
             onSignOutRequested: root.signOutConfirmOpen = true
             onRefreshRequested: root.refreshNow()
@@ -687,6 +698,7 @@ PlasmoidItem {
             date: root.dayListDate
             events: root.dayListEvents
             calendarMap: root.calendarMap
+            darkMode: root.darkMode
             anchorX: root.dayListAnchorX
             anchorY: root.dayListAnchorY
 
@@ -709,6 +721,7 @@ PlasmoidItem {
                 : false
             anchorX: root.eventAnchorX
             anchorY: root.eventAnchorY
+            darkMode: root.darkMode
 
             onEditRequested: root.openEditEditor(root.selectedEvent)
             onDeleteRequested: root.requestDelete(root.selectedEvent)
@@ -725,6 +738,7 @@ PlasmoidItem {
             defaultCalendarId: root.writableCalendars.length > 0
                 ? "" + root.writableCalendars[0].id : ""
             busy: root.editorSaving
+            darkMode: root.darkMode
 
             onSaveRequested: function (payload) {
                 root.saveEvent(payload)
@@ -747,6 +761,7 @@ PlasmoidItem {
             destructive: false
             scopeChoices: true
             busy: root.editorSaving
+            darkMode: root.darkMode
 
             onAccepted: function (scope) {
                 var payload = root.pendingSavePayload
@@ -775,6 +790,7 @@ PlasmoidItem {
             scopeChoices: root.deleteTarget
                 ? CalendarMath.needsScopePrompt(root.deleteTarget) : false
             busy: root.deleteBusy
+            darkMode: root.darkMode
 
             onAccepted: function (scope) {
                 root.confirmDelete(root.deleteTarget, scope)
@@ -796,6 +812,7 @@ PlasmoidItem {
             destructive: true
             scopeChoices: false
             busy: root.authBusy
+            darkMode: root.darkMode
 
             onAccepted: function (scope) {
                 root.signOutConfirmOpen = false
@@ -815,9 +832,9 @@ PlasmoidItem {
                 toastLabel.implicitWidth + Style.px(shell.width, 32))
             height: Style.px(shell.width, 36)
             radius: Style.px(shell.width, 8)
-            color: Style.glass
+            color: theme.glass
             border.width: 1
-            border.color: Style.glassBorder
+            border.color: theme.glassBorder
 
             Text {
                 id: toastLabel
@@ -825,7 +842,7 @@ PlasmoidItem {
                 anchors.leftMargin: Style.px(shell.width, 16)
                 anchors.rightMargin: Style.px(shell.width, 16)
                 text: root.toastText
-                color: Style.white
+                color: theme.foreground
                 font.pixelSize: Style.px(shell.width, 12)
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter

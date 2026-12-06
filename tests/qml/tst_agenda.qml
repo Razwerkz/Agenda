@@ -3,6 +3,7 @@ import QtTest
 import "../../package/contents/ui"
 import "../../package/contents/ui/Format.js" as Format
 import "../../package/contents/ui/CalendarMath.js" as CalendarMath
+import "../../package/contents/ui/Style.js" as Style
 
 TestCase {
     id: testCase
@@ -33,6 +34,21 @@ TestCase {
     SignalSpy {
         id: eventClickedSpy
         signalName: "eventClicked"
+    }
+
+    SignalSpy {
+        id: darkModeSpy
+        signalName: "darkModeToggled"
+    }
+
+    Component {
+        id: agendaThemeComponent
+        AgendaTheme {}
+    }
+
+    Component {
+        id: dayCellComponent
+        DayCell {}
     }
 
     SignalSpy {
@@ -447,6 +463,110 @@ TestCase {
         const second = session.begin()
         compare(session.isCurrent(second), true)
         compare(session.isCurrent(first), false)
+    }
+
+    function test_event_bar_text_contrasts_with_calendar_color() {
+        compare(Style.contrastColor("#ffffff"), "#111111")
+        compare(Style.contrastColor("#000000"), "#ffffff")
+        compare(Style.contrastColor("#fff59d"), "#111111")
+        compare(Style.contrastColor("#039be5"), "#ffffff")
+        compare(Style.contrastColor(null), "#ffffff")
+    }
+
+    function test_theme_palette_dark_and_light() {
+        const dark = createTemporaryObject(agendaThemeComponent, testCase, {
+            darkMode: true
+        })
+        verify(dark !== null)
+        compare(dark.foreground, "#ffffff")
+        compare(dark.todayBackground, "#ffffff")
+        compare(dark.todayForeground, "#111111")
+        verify(dark.muted !== dark.foreground)
+        verify(dark.glass !== dark.line)
+
+        const light = createTemporaryObject(agendaThemeComponent, testCase, {
+            darkMode: false
+        })
+        verify(light !== null)
+        compare(light.foreground, "#111111")
+        compare(light.todayBackground, "#111111")
+        compare(light.todayForeground, "#ffffff")
+        verify(light.glass !== dark.glass)
+        verify(light.line !== dark.line)
+        verify(light.muted !== dark.muted)
+    }
+
+    function test_day_cell_theme_switches_foreground_and_today() {
+        const dark = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 2),
+            isToday: false,
+            darkMode: true
+        })
+        verify(dark !== null)
+        compare(findChild(dark, "dateNumberText").color, "#ffffff")
+
+        const light = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 2),
+            isToday: false,
+            darkMode: false
+        })
+        verify(light !== null)
+        compare(findChild(light, "dateNumberText").color, "#111111")
+
+        const lightToday = createTemporaryObject(dayCellComponent, testCase, {
+            width: 200,
+            height: 130,
+            scaleWidth: 1440,
+            dayDate: new Date(2026, 11, 2),
+            isToday: true,
+            darkMode: false
+        })
+        verify(lightToday !== null)
+        compare(findChild(lightToday, "dateNumberText").color, "#ffffff")
+        compare(findChild(lightToday, "todayCircle").color, "#111111")
+    }
+
+    function test_settings_dark_mode_toggle_emits() {
+        const overlay = createTemporaryObject(settingsOverlayComponent, testCase, {
+            darkMode: true
+        })
+        verify(overlay !== null)
+        darkModeSpy.target = overlay
+        darkModeSpy.clear()
+
+        const toggle = findChild(overlay, "darkModeToggle")
+        verify(toggle !== null)
+        compare(toggle.checked, true)
+        wait(20)
+        mouseClick(toggle)
+        compare(darkModeSpy.count, 1)
+        compare(darkModeSpy.signalArguments[0][0], false)
+    }
+
+    function test_settings_close_button_follows_theme() {
+        const light = createTemporaryObject(settingsOverlayComponent, testCase, {
+            darkMode: false
+        })
+        verify(light !== null)
+        wait(20)
+        const lightClose = findChild(light, "settingsCloseButton")
+        verify(lightClose !== null)
+        compare(lightClose.contentItem.color, "#111111")
+
+        const dark = createTemporaryObject(settingsOverlayComponent, testCase, {
+            darkMode: true
+        })
+        verify(dark !== null)
+        wait(20)
+        const darkClose = findChild(dark, "settingsCloseButton")
+        verify(darkClose !== null)
+        compare(darkClose.contentItem.color, "#ffffff")
     }
 
     function test_settings_calendar_toggle_emits() {

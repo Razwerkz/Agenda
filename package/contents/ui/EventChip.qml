@@ -9,6 +9,12 @@ Item {
     property string calendarColor: "#039be5"
     // Always scale against the whole grid width, never the ~200 px cell.
     property real scaleWidth: Style.TARGET_WIDTH
+    property bool darkMode: true
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     readonly property real timeFontSize: Style.px(root.scaleWidth, 10)
     readonly property real borderWidth: Math.max(1, Style.px(root.scaleWidth, 3))
@@ -47,7 +53,7 @@ Item {
         anchors.leftMargin: root.borderWidth + Style.px(root.scaleWidth, 4)
         anchors.verticalCenter: parent.verticalCenter
         text: root.eventTime
-        color: Style.muted
+        color: theme.muted
         font.pixelSize: root.timeFontSize
         visible: text !== ""
     }
@@ -60,7 +66,7 @@ Item {
         anchors.rightMargin: Style.px(root.scaleWidth, 4)
         anchors.verticalCenter: parent.verticalCenter
         text: root.eventTitle
-        color: Style.white
+        color: theme.foreground
         font.pixelSize: root.timeFontSize
         elide: Text.ElideRight
         maximumLineCount: 1

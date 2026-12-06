@@ -9,6 +9,12 @@ Item {
     property var events: []
     property var moonPhases: ({})
     property var calendarMap: ({})
+    property bool darkMode: true
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     // Keyed on year/month so the 1-second clock tick does not rebuild the grid.
     readonly property int displayYear: today.getFullYear()
@@ -43,8 +49,9 @@ Item {
                         anchors.left: parent.left
                         anchors.leftMargin: Style.px(root.scaleWidth, 8)
                         anchors.verticalCenter: parent.verticalCenter
+                        objectName: "weekdayLabel"
                         text: modelData
-                        color: Style.muted
+                        color: theme.muted
                         font.pixelSize: Style.px(root.scaleWidth, 11)
                         font.letterSpacing: Style.px(root.scaleWidth, 1.5)
                         font.weight: Font.DemiBold
@@ -73,6 +80,7 @@ Item {
                     events: root.events
                     moonPhases: root.moonPhases
                     calendarMap: root.calendarMap
+                    darkMode: root.darkMode
 
                     onEventClicked: function (event, anchorItem) {
                         root.eventClicked(event, anchorItem)

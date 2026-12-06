@@ -33,7 +33,7 @@ Item {
         anchors.rightMargin: Style.px(root.scaleWidth, 6)
         verticalAlignment: Text.AlignVCenter
         text: root.eventTitle
-        color: "#ffffff"
+        color: Style.contrastColor(root.calendarColor)
         font.pixelSize: root.titleFontSize
         elide: Text.ElideRight
         maximumLineCount: 1

@@ -14,5 +14,8 @@
         <entry name="hiddenCalendarIds" type="StringList">
             <default></default>
         </entry>
+        <entry name="darkMode" type="Bool">
+            <default>true</default>
+        </entry>
     </group>
 </kcfg>

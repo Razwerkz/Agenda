@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
-import "Style.js" as Style
 
 // Self-contained so qmltestrunner can instantiate it without the Plasma
 // applet or a live ApiClient. Main wires its signals to the backend.
@@ -15,12 +14,19 @@ Item {
     property string lastError: ""
     property bool backendOnline: false
     property bool busy: false
+    property bool darkMode: true
 
     signal signInRequested(string clientConfigText)
     signal signOutRequested()
     signal refreshRequested()
     signal calendarToggled(string calendarId, bool visible)
     signal closed()
+    signal darkModeToggled(bool dark)
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     function isHidden(calendarId) {
         return (root.hiddenCalendarIds || []).indexOf(calendarId) !== -1
@@ -47,9 +53,9 @@ Item {
         width: Math.max(0, Math.min(parent.width - 48, 700))
         height: Math.max(0, Math.min(parent.height - 48, 560))
         radius: 18
-        color: Style.glass
+        color: theme.glass
         border.width: 1
-        border.color: Style.glassBorder
+        border.color: theme.glassBorder
         clip: true
 
         // Keep clicks inside the card from reaching the scrim.
@@ -80,7 +86,7 @@ Item {
 
                     Text {
                         text: "Settings"
-                        color: Style.white
+                        color: theme.foreground
                         font.pixelSize: 22
                         font.weight: Font.DemiBold
                     }
@@ -93,20 +99,27 @@ Item {
                         objectName: "settingsCloseButton"
                         text: "✕"
                         flat: true
-                        font.pixelSize: 16
                         onClicked: root.close()
+
+                        contentItem: Text {
+                            text: "✕"
+                            color: theme.foreground
+                            font.pixelSize: 16
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
-                    color: Style.line
+                    color: theme.line
                 }
 
                 Text {
                     text: "ACCOUNT"
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: 11
                     font.letterSpacing: 1.4
                     font.weight: Font.DemiBold
@@ -120,7 +133,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         text: "Paste your Google OAuth client JSON, or leave it empty to use ~/.config/agenda/google_client_secret.json."
-                        color: Style.muted
+                        color: theme.muted
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
                     }
@@ -131,14 +144,14 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 112
                         placeholderText: "{ \"installed\": { ... } }"
-                        color: Style.white
-                        placeholderTextColor: Style.muted
+                        color: theme.foreground
+                        placeholderTextColor: theme.muted
                         wrapMode: QQC2.TextArea.Wrap
                         selectByMouse: true
                         background: Rectangle {
-                            color: Qt.rgba(255, 255, 255, 0.05)
+                            color: theme.inputBackground
                             border.width: 1
-                            border.color: Style.line
+                            border.color: theme.line
                             radius: 8
                         }
                     }
@@ -154,7 +167,7 @@ Item {
                         Layout.fillWidth: true
                         text: !root.backendOnline ? "Backend offline."
                             : (root.lastError !== "" ? root.lastError : "Not signed in.")
-                        color: (root.lastError !== "") ? "#f2a6a6" : Style.muted
+                        color: (root.lastError !== "") ? theme.error : theme.muted
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
                     }
@@ -168,7 +181,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         text: root.accountLabel !== "" ? root.accountLabel : "Google Calendar"
-                        color: Style.white
+                        color: theme.foreground
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
@@ -196,7 +209,7 @@ Item {
                         Layout.fillWidth: true
                         text: !root.backendOnline ? "Backend offline. Showing cached events."
                             : (root.lastError !== "" ? root.lastError : "Connected.")
-                        color: (root.lastError !== "") ? "#f2a6a6" : Style.muted
+                        color: (root.lastError !== "") ? theme.error : theme.muted
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
                     }
@@ -205,12 +218,52 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
-                    color: Style.line
+                    color: theme.line
+                }
+
+                Text {
+                    text: "APPEARANCE"
+                    color: theme.muted
+                    font.pixelSize: 11
+                    font.letterSpacing: 1.4
+                    font.weight: Font.DemiBold
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Dark mode"
+                        color: theme.foreground
+                        font.pixelSize: 13
+                    }
+
+                    QQC2.Switch {
+                        objectName: "darkModeToggle"
+                        checked: root.darkMode
+                        onToggled: root.darkModeToggled(checked)
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "White text, brighter grid lines, and dark glass panels for dark wallpapers."
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    color: theme.line
                 }
 
                 Text {
                     text: "CALENDARS"
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: 11
                     font.letterSpacing: 1.4
                     font.weight: Font.DemiBold
@@ -220,7 +273,7 @@ Item {
                     Layout.fillWidth: true
                     visible: !root.calendars || root.calendars.length === 0
                     text: "No calendars loaded yet."
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: 12
                 }
 
@@ -247,7 +300,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: (modelData && (modelData.summary || modelData.id))
                                         ? (modelData.summary || modelData.id) : "Calendar"
-                                color: Style.white
+                                color: theme.foreground
                                 font.pixelSize: 13
                                 elide: Text.ElideRight
                             }
@@ -255,7 +308,7 @@ Item {
                             Text {
                                 visible: modelData && modelData.readOnly === true
                                 text: "🔒 Read-only"
-                                color: Style.muted
+                                color: theme.muted
                                 font.pixelSize: 10
                             }
                         }
@@ -271,12 +324,12 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
-                    color: Style.line
+                    color: theme.line
                 }
 
                 Text {
                     text: "ABOUT"
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: 11
                     font.letterSpacing: 1.4
                     font.weight: Font.DemiBold
@@ -284,14 +337,14 @@ Item {
 
                 Text {
                     text: "Agenda 0.1.0"
-                    color: Style.white
+                    color: theme.foreground
                     font.pixelSize: 13
                 }
 
                 Text {
                     Layout.fillWidth: true
                     text: "Local Google Calendar backend on 127.0.0.1:49153."
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -299,7 +352,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: root.backendOnline ? "Backend online." : "Backend offline."
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: 12
                 }
             }

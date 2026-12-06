@@ -16,9 +16,15 @@ Item {
     // Clicked "+N more" position, already mapped into this item's parent space.
     property real anchorX: 0
     property real anchorY: 0
+    property bool darkMode: true
 
     signal eventClicked(var event, var anchorItem)
     signal closed()
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
@@ -111,9 +117,9 @@ Item {
         width: root.cardWidth
         height: root.cardHeight
         radius: Style.px(root.scaleWidth, 14)
-        color: Style.glass
+        color: theme.glass
         border.width: 1
-        border.color: Style.glassBorder
+        border.color: theme.glassBorder
         clip: true
         z: 2
 
@@ -139,7 +145,7 @@ Item {
                     objectName: "dayListHeader"
                     Layout.fillWidth: true
                     text: Format.header(root.date)
-                    color: Style.white
+                    color: theme.foreground
                     font.pixelSize: Style.px(root.scaleWidth, 14)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
@@ -149,15 +155,22 @@ Item {
                     objectName: "dayListCloseButton"
                     text: "✕"
                     flat: true
-                    font.pixelSize: Style.px(root.scaleWidth, 12)
                     onClicked: root.requestClose()
+
+                    contentItem: Text {
+                        text: "✕"
+                        color: theme.foreground
+                        font.pixelSize: Style.px(root.scaleWidth, 12)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
 
             Rectangle {
                 width: contentColumn.width
                 height: 1
-                color: Style.line
+                color: theme.line
             }
 
             Flickable {
@@ -205,7 +218,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: modelData && modelData.summary
                                             ? "" + modelData.summary : "(No title)"
-                                        color: Style.white
+                                        color: theme.foreground
                                         font.pixelSize: Style.px(root.scaleWidth, 12)
                                         elide: Text.ElideRight
                                     }
@@ -213,7 +226,7 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
                                         text: root.calendarNameFor(modelData)
-                                        color: Style.muted
+                                        color: theme.muted
                                         font.pixelSize: Style.px(root.scaleWidth, 10)
                                         elide: Text.ElideRight
                                     }
@@ -222,7 +235,7 @@ Item {
                                 Text {
                                     Layout.alignment: Qt.AlignVCenter
                                     text: root.timeLabelFor(modelData)
-                                    color: Style.muted
+                                    color: theme.muted
                                     font.pixelSize: Style.px(root.scaleWidth, 10)
                                 }
                             }

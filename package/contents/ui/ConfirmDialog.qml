@@ -16,9 +16,15 @@ Item {
     property bool scopeChoices: false
     property string selectedScope: "single"
     property bool busy: false
+    property bool darkMode: true
 
     signal accepted(string scope)
     signal rejected()
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
@@ -75,9 +81,9 @@ Item {
         width: root.cardWidth
         height: root.cardHeight
         radius: Style.px(root.scaleWidth, 14)
-        color: Style.glass
+        color: theme.glass
         border.width: 1
-        border.color: Style.glassBorder
+        border.color: theme.glassBorder
         clip: true
         z: 2
 
@@ -99,7 +105,7 @@ Item {
                 objectName: "confirmTitle"
                 width: contentColumn.width
                 text: root.title
-                color: Style.white
+                color: theme.foreground
                 font.pixelSize: Style.px(root.scaleWidth, 17)
                 font.weight: Font.DemiBold
                 wrapMode: Text.WordWrap
@@ -112,7 +118,7 @@ Item {
                 width: contentColumn.width
                 visible: root.message !== ""
                 text: root.message
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 wrapMode: Text.WordWrap
                 maximumLineCount: 4
@@ -148,9 +154,9 @@ Item {
                             anchors.fill: parent
                             radius: Style.px(root.scaleWidth, 8)
                             color: scopeRow.checked
-                                ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                                ? theme.hover : "transparent"
                             border.width: scopeRow.checked ? 1 : 0
-                            border.color: Style.glassBorder
+                            border.color: theme.glassBorder
                         }
 
                         Rectangle {
@@ -162,14 +168,14 @@ Item {
                             color: "transparent"
                             border.width: 1
                             border.color: scopeRow.checked
-                                ? Style.white : Style.muted
+                                ? theme.foreground : theme.muted
 
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: parent.width * 0.48
                                 height: width
                                 radius: width / 2
-                                color: Style.white
+                                color: theme.foreground
                                 visible: scopeRow.checked
                             }
                         }
@@ -183,7 +189,7 @@ Item {
                             Text {
                                 width: parent.width
                                 text: modelData.label
-                                color: Style.white
+                                color: theme.foreground
                                 font.pixelSize: Style.px(root.scaleWidth, 12)
                                 elide: Text.ElideRight
                             }
@@ -191,7 +197,7 @@ Item {
                             Text {
                                 width: parent.width
                                 text: modelData.detail
-                                color: Style.muted
+                                color: theme.muted
                                 font.pixelSize: Style.px(root.scaleWidth, 10)
                                 elide: Text.ElideRight
                             }
@@ -231,7 +237,7 @@ Item {
                         implicitWidth: Style.px(root.scaleWidth, 96)
                         implicitHeight: Style.px(root.scaleWidth, 32)
                         radius: Style.px(root.scaleWidth, 8)
-                        color: root.destructive ? "#a83b3b" : "#2f6fed"
+                        color: root.destructive ? theme.destructive : "#2f6fed"
                         opacity: root.busy ? 0.55 : 1.0
                         border.width: 1
                         border.color: root.destructive
@@ -240,7 +246,7 @@ Item {
 
                     contentItem: Text {
                         text: root.busy ? "Working…" : root.confirmText
-                        color: Style.white
+                        color: theme.foreground
                         font.pixelSize: Style.px(root.scaleWidth, 12)
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter

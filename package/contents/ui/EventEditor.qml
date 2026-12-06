@@ -20,6 +20,7 @@ Item {
     property string errorText: ""
     property bool busy: false
     property string validationError: ""
+    property bool darkMode: true
 
     property date startDate: new Date()
     property int startHour: 10
@@ -45,6 +46,11 @@ Item {
 
     signal saveRequested(var payload)
     signal closed()
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
@@ -413,9 +419,9 @@ Item {
         width: Math.max(0, Math.min(parent.width - 48, 680))
         height: Math.max(0, Math.min(parent.height - 48, 680))
         radius: 18
-        color: Style.glass
+        color: theme.glass
         border.width: 1
-        border.color: Style.glassBorder
+        border.color: theme.glassBorder
         clip: true
         z: 2
 
@@ -439,7 +445,7 @@ Item {
                     objectName: "editorTitle"
                     Layout.fillWidth: true
                     text: root.event ? "Edit event" : "New event"
-                    color: Style.white
+                    color: theme.foreground
                     font.pixelSize: 20
                     font.weight: Font.DemiBold
                 }
@@ -450,6 +456,14 @@ Item {
                     flat: true
                     enabled: !root.busy
                     onClicked: root.requestClose()
+
+                    contentItem: Text {
+                        text: "✕"
+                        color: theme.foreground
+                        font.pixelSize: 18
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
 
@@ -472,12 +486,12 @@ Item {
                         objectName: "titleField"
                         Layout.fillWidth: true
                         placeholderText: "Title"
-                        color: Style.white
+                        color: theme.foreground
                         selectByMouse: true
                         background: Rectangle {
-                            color: Qt.rgba(255, 255, 255, 0.05)
+                            color: theme.inputBackground
                             border.width: 1
-                            border.color: Style.line
+                            border.color: theme.line
                             radius: 8
                         }
                     }
@@ -488,7 +502,7 @@ Item {
 
                         Text {
                             text: "Calendar"
-                            color: Style.muted
+                            color: theme.muted
                             font.pixelSize: 12
                         }
 
@@ -523,7 +537,7 @@ Item {
 
                         Text {
                             text: "Start"
-                            color: Style.muted
+                            color: theme.muted
                             font.pixelSize: 12
                         }
 
@@ -560,7 +574,7 @@ Item {
 
                         Text {
                             text: "End"
-                            color: Style.muted
+                            color: theme.muted
                             font.pixelSize: 12
                         }
 
@@ -596,12 +610,12 @@ Item {
                         objectName: "locationField"
                         Layout.fillWidth: true
                         placeholderText: "Location"
-                        color: Style.white
+                        color: theme.foreground
                         selectByMouse: true
                         background: Rectangle {
-                            color: Qt.rgba(255, 255, 255, 0.05)
+                            color: theme.inputBackground
                             border.width: 1
-                            border.color: Style.line
+                            border.color: theme.line
                             radius: 8
                         }
                     }
@@ -612,14 +626,14 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 76
                         placeholderText: "Description"
-                        color: Style.white
-                        placeholderTextColor: Style.muted
+                        color: theme.foreground
+                        placeholderTextColor: theme.muted
                         wrapMode: QQC2.TextArea.Wrap
                         selectByMouse: true
                         background: Rectangle {
-                            color: Qt.rgba(255, 255, 255, 0.05)
+                            color: theme.inputBackground
                             border.width: 1
-                            border.color: Style.line
+                            border.color: theme.line
                             radius: 8
                         }
                     }
@@ -628,6 +642,7 @@ Item {
                         id: recurrenceEditor
                         objectName: "recurrenceEditor"
                         Layout.fillWidth: true
+                        darkMode: root.darkMode
                     }
                 }
             }
@@ -637,7 +652,7 @@ Item {
                 Layout.fillWidth: true
                 visible: root.validationError !== ""
                 text: root.validationError
-                color: "#f2a6a6"
+                color: theme.error
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
@@ -647,7 +662,7 @@ Item {
                 Layout.fillWidth: true
                 visible: root.errorText !== ""
                 text: root.errorText
-                color: "#f2a6a6"
+                color: theme.error
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }

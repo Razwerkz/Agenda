@@ -13,6 +13,7 @@ Item {
     property var calendarMap: ({})
     // MonthGrid passes its height-fitted basis; standalone use falls back to width.
     property real scaleWidth: width
+    property bool darkMode: true
 
     signal eventClicked(var event, var anchorItem)
     signal moreClicked(var date, var anchorItem)
@@ -116,6 +117,7 @@ Item {
                 hiddenCount: root.dayLayouts[index] ? root.dayLayouts[index].hiddenCount : 0
                 barSpace: root.barSpace
                 calendarMap: root.calendarMap
+                darkMode: root.darkMode
 
                 onEventClicked: function (event, anchorItem) {
                     root.eventClicked(event, anchorItem)

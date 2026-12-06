@@ -16,7 +16,9 @@ It always shows the current month (no month navigation) and rolls over at
 midnight. A small Python backend (`127.0.0.1:49153`, run as a systemd user
 service) owns Google OAuth, Calendar API access, and the event cache; the QML
 widget syncs on load, every 900 seconds, after every change, and whenever you
-press **Refresh now** in the gear settings.
+press **Refresh now** in the gear settings. Settings → Appearance switches
+between the default dark HUD and a light HUD; calendar/event colors are
+unchanged in both themes.
 
 > **Screenshot note:** this repository contains design mockups (see
 > `docs/superpowers/specs/2026-12-02-agenda-design.md`), but no live
@@ -202,9 +204,8 @@ distributions that install it there. For the preview command, install the
   cancelled occurrences that already existed after the split point are not
   carried over to the new series in v1, so a cancelled tail occurrence may
   reappear.
-- **No true compositor backdrop blur:** popups use a near-opaque dark glass
-  fill instead of real backdrop blur, which a Plasma applet overlay cannot
-  rely on.
+- **No true compositor backdrop blur:** popups use a near-opaque glass fill
+  instead of real backdrop blur, which a Plasma applet overlay cannot rely on.
 - **Full Calendar scope:** sign-in requests the complete
   `https://www.googleapis.com/auth/calendar` scope, in a Personal/Testing
   consent setup (see above).
@@ -212,7 +213,7 @@ distributions that install it there. For the preview command, install the
 - **900 s polling:** the widget syncs on load, every 900 seconds, after
   every mutation, and on **Refresh now** — there is no push, and nothing
   polls while the widget is not running.
-- **No Tasks, day/week views, search, drag, or theme switch:** Agenda is a
-  month view only — no Google Tasks/Keep integration, no day, week, or
-  agenda views (and no manual month navigation), no search, no drag-to-move
-  or drag-to-resize events, and no theme switch (white-on-wallpaper only).
+- **No Tasks, day/week views, search, or drag:** Agenda is a month view only
+  — no Google Tasks/Keep integration, no day, week, or agenda views (and no
+  manual month navigation), no search, and no drag-to-move or drag-to-resize
+  events.

@@ -16,10 +16,16 @@ Item {
     // Clicked chip/bar position, already mapped into this item's parent space.
     property real anchorX: 0
     property real anchorY: 0
+    property bool darkMode: true
 
     signal editRequested()
     signal deleteRequested()
     signal closed()
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
@@ -144,9 +150,9 @@ Item {
         width: root.cardWidth
         height: root.cardHeight
         radius: Style.px(root.scaleWidth, 14)
-        color: Style.glass
+        color: theme.glass
         border.width: 1
-        border.color: Style.glassBorder
+        border.color: theme.glassBorder
         clip: true
         z: 2
 
@@ -181,7 +187,7 @@ Item {
                     objectName: "titleText"
                     Layout.fillWidth: true
                     text: root.titleText
-                    color: Style.white
+                    color: theme.foreground
                     font.pixelSize: Style.px(root.scaleWidth, 18)
                     font.weight: Font.DemiBold
                     wrapMode: Text.WordWrap
@@ -194,8 +200,15 @@ Item {
                     Layout.alignment: Qt.AlignTop
                     text: "✕"
                     flat: true
-                    font.pixelSize: Style.px(root.scaleWidth, 14)
                     onClicked: root.requestClose()
+
+                    contentItem: Text {
+                        text: "✕"
+                        color: theme.foreground
+                        font.pixelSize: Style.px(root.scaleWidth, 14)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
 
@@ -203,7 +216,7 @@ Item {
                 objectName: "calendarNameText"
                 width: contentColumn.width
                 text: root.calendarNameText
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 elide: Text.ElideRight
             }
@@ -212,7 +225,7 @@ Item {
                 objectName: "dateText"
                 width: contentColumn.width
                 text: root.dateText
-                color: Style.white
+                color: theme.foreground
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 wrapMode: Text.WordWrap
             }
@@ -221,7 +234,7 @@ Item {
                 objectName: "timeText"
                 width: contentColumn.width
                 text: root.timeText
-                color: Style.white
+                color: theme.foreground
                 font.pixelSize: Style.px(root.scaleWidth, 12)
             }
 
@@ -230,7 +243,7 @@ Item {
                 width: contentColumn.width
                 text: root.recurrenceText
                 visible: text !== ""
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 wrapMode: Text.WordWrap
             }
@@ -240,7 +253,7 @@ Item {
                 width: contentColumn.width
                 text: root.locationText
                 visible: text !== ""
-                color: Style.muted
+                color: theme.muted
                 font.pixelSize: Style.px(root.scaleWidth, 12)
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
@@ -265,7 +278,7 @@ Item {
                     objectName: "descriptionText"
                     width: descriptionFlick.width
                     text: root.descriptionText
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: Style.px(root.scaleWidth, 12)
                     wrapMode: Text.WordWrap
                 }
@@ -302,7 +315,7 @@ Item {
 
                     contentItem: Text {
                         text: "Delete"
-                        color: "#f2a6a6"
+                        color: theme.error
                         font.pixelSize: Style.px(root.scaleWidth, 12)
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -314,7 +327,7 @@ Item {
                     objectName: "readOnlyLabel"
                     text: "Read-only"
                     visible: root.readOnly
-                    color: Style.muted
+                    color: theme.muted
                     font.pixelSize: Style.px(root.scaleWidth, 12)
                 }
             }

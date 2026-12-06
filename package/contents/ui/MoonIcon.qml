@@ -4,6 +4,12 @@ Item {
     id: root
 
     property string phase: ""
+    property bool darkMode: true
+
+    AgendaTheme {
+        id: theme
+        darkMode: root.darkMode
+    }
 
     readonly property var phaseNames: [
         "new", "waxing-crescent", "first-quarter", "waxing-gibbous",
@@ -36,7 +42,7 @@ Item {
             // Light disc.
             ctx.beginPath()
             ctx.arc(cx, cy, radius, 0, Math.PI * 2)
-            ctx.fillStyle = "#f4f1e8"
+            ctx.fillStyle = "" + theme.moonLit
             ctx.fill()
 
             // Dark overlay offset per phase; the light remainder is the lit limb.
@@ -44,7 +50,7 @@ Item {
             ctx.beginPath()
             ctx.arc(cx, cy, radius, 0, Math.PI * 2)
             ctx.clip()
-            ctx.fillStyle = "#101014"
+            ctx.fillStyle = "" + theme.moonDark
 
             if (index === 0) {
                 ctx.beginPath()
@@ -76,13 +82,14 @@ Item {
             // Keep the new moon readable as a faint ring on dark wallpapers.
             ctx.beginPath()
             ctx.arc(cx, cy, radius - 0.5, 0, Math.PI * 2)
-            ctx.strokeStyle = "rgba(244, 241, 232, 0.45)"
+            ctx.strokeStyle = "" + theme.moonRing
             ctx.lineWidth = Math.max(1, radius * 0.1)
             ctx.stroke()
         }
     }
 
     onPhaseChanged: canvas.repaint()
+    onDarkModeChanged: canvas.repaint()
     onWidthChanged: canvas.repaint()
     onHeightChanged: canvas.repaint()
     Component.onCompleted: canvas.repaint()
