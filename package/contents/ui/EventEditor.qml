@@ -221,6 +221,10 @@ Item {
         if (!titleField.text || titleField.text.trim() === "") {
             return "Title is required."
         }
+        if (!root.calendarId
+                || root.calendarIndexForId(root.calendarId) === -1) {
+            return "Choose a writable calendar."
+        }
         if (!root.isValidDate(root.startDate) || !root.isValidDate(root.endDate)) {
             return "Please choose a valid date."
         }
@@ -337,6 +341,13 @@ Item {
             return
         }
         root.closed()
+    }
+
+    onStartDateChanged: {
+        if (!root._loading && typeof recurrenceEditor !== "undefined"
+                && recurrenceEditor) {
+            recurrenceEditor.startDate = root.startDate
+        }
     }
 
     onCalendarIdChanged: {

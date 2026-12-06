@@ -1028,6 +1028,13 @@ TestCase {
         const editor = createEventEditor({ event: first })
         verify(editor !== null)
 
+        // Simulate user edits, which break the TimePicker/Switch/popup
+        // bindings in ways a plain property reload would not repair.
+        findChild(editor, "startTimePicker").hours = 7
+        compare(editor.startHour, 7)
+        findChild(editor, "allDaySwitch").checked = true
+        findChild(editor, "startDatePopup").value = new Date(2026, 11, 20)
+
         const second = {
             id: "e2",
             calendarId: "c1",
@@ -1044,6 +1051,8 @@ TestCase {
         compare(findChild(editor, "startTimePicker").hours, 14)
         compare(findChild(editor, "startTimePicker").minutes, 15)
         compare(findChild(editor, "allDaySwitch").checked, false)
+        compare(Format.isoDate(findChild(editor, "startDatePopup").value),
+                "2026-12-04")
 
         editor.event = {
             id: "e3",
@@ -1060,6 +1069,73 @@ TestCase {
         compare(editor.endDate.getDate(), 6)
     }
 
+    function test_event_editor_start_date_change_updates_weekly_preset() {
+        const editor = createEventEditor({ event: null })
+        verify(editor !== null)
+        const recurrence = findChild(editor, "recurrenceEditor")
+        verify(recurrence !== null)
+
+        editor.startDate = new Date(2026, 11, 1) // Tuesday
+        compare(Format.isoDate(recurrence.startDate), "2026-12-01")
+        recurrence.choosePreset(2)
+        compare(recurrence.specObject().weekdays[0], "TU")
+
+        // Moving the start date again keeps an already-selected Weekly rule
+        // aligned with the new start weekday.
+        editor.startDate = new Date(2026, 10, 30) // Monday
+        compare(recurrence.specObject().weekdays[0], "MO")
+    }
+
+    function test_event_editor_blocks_missing_calendar() {
+        const editor = createEventEditor({
+            event: null,
+            calendars: [],
+            defaultCalendarId: ""
+        })
+        verify(editor !== null)
+        findChild(editor, "titleField").text = "Orphan"
+        saveRequestedSpy.target = editor
+        saveRequestedSpy.clear()
+        editor.submit()
+        compare(saveRequestedSpy.count, 0)
+        verify(editor.validationError.indexOf("calendar") !== -1)
+    }
+
+    function test_recurrence_editor_null_spec_defaults_to_none() {
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            startDate: new Date(2026, 11, 1)
+        })
+        verify(editor !== null)
+        compare(editor.presetIndex, 0)
+        compare(editor.frequency, "NONE")
+        compare(editor.specObject().frequency, "NONE")
+        compare(editor.changed, false)
+    }
+
+    function test_recurrence_editor_non_weekly_clears_weekdays() {
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            startDate: new Date(2026, 11, 1),
+            spec: noneRecurrenceSpec()
+        })
+        verify(editor !== null)
+        editor.choosePreset(2)
+        compare(editor.specObject().weekdays[0], "TU")
+        editor.chooseCustomFrequency("MONTHLY")
+        compare(editor.specObject().frequency, "MONTHLY")
+        compare(editor.specObject().weekdays.length, 0)
+
+        const monthly = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            startDate: new Date(2026, 11, 1),
+            spec: {
+                frequency: "MONTHLY", interval: 1, weekdays: ["MO"],
+                end_type: "never", until: null, count: null
+            }
+        })
+        verify(monthly !== null)
+        compare(monthly.presetIndex, 4)
+        compare(monthly.specObject().weekdays.length, 0)
+    }
+
     function test_recurrence_editor_custom_frequency_selector() {
         const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
             startDate: new Date(2026, 11, 2)
@@ -1074,6 +1150,18 @@ TestCase {
         const combo = findChild(editor, "customFrequencyCombo")
         verify(combo !== null)
         compare(combo.currentIndex, 2)
+    }
+
+    function test_recurrence_editor_count_end_defaults_to_ten() {
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            startDate: new Date(2026, 11, 2)
+        })
+        verify(editor !== null)
+        editor.choosePreset(6)
+        editor.endType = "count"
+        const spec = editor.specObject()
+        compare(spec.end_type, "count")
+        compare(spec.count, 10)
     }
 
     function test_recurrence_editor_custom_every_two_weeks_round_trips() {

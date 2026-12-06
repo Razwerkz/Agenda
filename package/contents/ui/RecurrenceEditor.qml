@@ -27,7 +27,7 @@ ColumnLayout {
     property date untilDate: new Date()
     property var count: null
 
-    property bool _loading: false
+    property bool _loading: true
     property bool _syncing: false
     readonly property var _weekdayOrder: ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
     readonly property var _weekdaysMoFr: ["MO", "TU", "WE", "TH", "FR"]
@@ -91,8 +91,8 @@ ColumnLayout {
         var result = {
             frequency: resultFrequency,
             interval: intervalValue,
-            weekdays: resultFrequency === "NONE"
-                ? [] : root.normalizedWeekdays(root.weekdays),
+            weekdays: resultFrequency === "WEEKLY"
+                ? root.normalizedWeekdays(root.weekdays) : [],
             end_type: "never",
             until: null,
             count: null
@@ -104,10 +104,10 @@ ColumnLayout {
                     ? Format.isoDate(root.untilDate) : null
             } else if (root.endType === "count") {
                 result.end_type = "count"
-                if (root.count !== null && root.count !== undefined) {
-                    var countValue = Math.floor(Number(root.count))
-                    result.count = isFinite(countValue) ? countValue : null
-                }
+                var rawCount = (root.count === null || root.count === undefined)
+                    ? 10 : root.count
+                var countValue = Math.floor(Number(rawCount))
+                result.count = isFinite(countValue) ? countValue : 10
             }
         }
         return result
@@ -178,6 +178,9 @@ ColumnLayout {
             loadedInterval = 1
         }
         var loadedDays = root.normalizedWeekdays(source.weekdays)
+        if (loadedFrequency !== "WEEKLY") {
+            loadedDays = []
+        }
         var loadedEndType = "" + (source.end_type || source.endType || "never")
         if (["never", "until", "count"].indexOf(loadedEndType) === -1) {
             loadedEndType = "never"
@@ -393,6 +396,16 @@ ColumnLayout {
 
     onWeekdaysChanged: {
         if (!root._loading) {
+            root.notifyChanged()
+        }
+    }
+
+    onStartDateChanged: {
+        if (!root._loading && root.presetIndex === 2) {
+            // Keep the Weekly preset on the (possibly new) start weekday.
+            root._loading = true
+            root.weekdays = [root.startWeekdayCode()]
+            root._loading = false
             root.notifyChanged()
         }
     }
