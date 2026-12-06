@@ -145,6 +145,13 @@ def test_header_has_calendar_icon_beside_date():
     assert "Layout.alignment: Qt.AlignVCenter" in source
 
 
+def test_clock_is_right_justified_before_header_actions():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert 'objectName: "headerSpacer"' in source
+    assert source.index('objectName: "headerSpacer"') < source.index('objectName: "clockText"')
+    assert source.index('objectName: "clockText"') < source.index('objectName: "addEventButton"')
+
+
 def test_header_buttons_mirror_task_keeper_style():
     source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     assert 'objectName: "syncButton"' in source
