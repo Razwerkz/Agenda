@@ -12,6 +12,15 @@ Item {
     property bool darkMode: true
     property var colors: []
     readonly property int colorCount: colors && colors.length > 0 ? colors.length : 1
+    readonly property real seamSlant: colorBreak.seamSlant
+
+    function seamTopX(index) {
+        return colorBreak.seamTopX(index)
+    }
+
+    function seamBottomX(index) {
+        return colorBreak.seamBottomX(index)
+    }
 
     AgendaTheme {
         id: theme
@@ -37,21 +46,16 @@ Item {
     Rectangle {
         id: chipBackground
         anchors.fill: parent
-        radius: Style.px(root.scaleWidth, 3)
         color: "transparent"
-        clip: true
 
-        Repeater {
-            model: root.colors && root.colors.length > 0
-                ? root.colors : [root.calendarColor]
-
-            delegate: Rectangle {
-                objectName: "chipSegment" + index
-                x: index * (chipBackground.width / root.colorCount)
-                width: chipBackground.width / root.colorCount
-                height: chipBackground.height
-                color: Style.hexToRgba(modelData, 0.22)
-            }
+        ColorBreak {
+            id: colorBreak
+            objectName: "chipColors"
+            anchors.fill: parent
+            colors: root.colors
+            fallbackColor: root.calendarColor
+            tintAlpha: 0.22
+            cornerRadius: Style.px(root.scaleWidth, 3)
         }
     }
 

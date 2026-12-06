@@ -632,15 +632,14 @@ TestCase {
         })
         verify(bar !== null)
         wait(20)
-        const first = findChild(bar, "barSegment0")
-        const second = findChild(bar, "barSegment1")
-        verify(first !== null)
-        verify(second !== null)
-        compare(first.color, "#ff0000")
-        compare(second.color, "#00ff00")
-        compare(first.width, second.width)
-        verify(first.width > 0)
-        verify(first.width <= bar.width / 2)
+        compare(bar.colorCount, 2)
+        compare(bar.colors[0], "#ff0000")
+        compare(bar.colors[1], "#00ff00")
+        verify(findChild(bar, "barColors") !== null)
+        verify(bar.seamSlant > 0)
+        // A forward slash: top of the seam is right of the bottom.
+        verify(bar.seamTopX(1) > bar.seamBottomX(1))
+        compare(bar.seamTopX(1) - bar.seamBottomX(1), bar.seamSlant * 2)
     }
 
     function test_week_row_renders_merged_event_as_one_split_bar() {
@@ -664,12 +663,10 @@ TestCase {
         })
         verify(row !== null)
         compare(row.bars.length, 1)
-        const first = findChild(row, "barSegment0")
-        const second = findChild(row, "barSegment1")
-        verify(first !== null)
-        verify(second !== null)
-        compare(first.color, "#ff0000")
-        compare(second.color, "#00ff00")
+        const mergedBar = findChild(row, "eventBar0")
+        verify(mergedBar !== null)
+        compare(mergedBar.colorCount, 2)
+        verify(mergedBar.seamTopX(1) > mergedBar.seamBottomX(1))
     }
 
     function test_moon_phases_follow_event_dates_when_not_every_day() {

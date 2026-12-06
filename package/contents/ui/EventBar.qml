@@ -14,6 +14,15 @@ Item {
     property real scaleWidth: Style.TARGET_WIDTH
     property var colors: []
     readonly property int colorCount: colors && colors.length > 0 ? colors.length : 1
+    readonly property real seamSlant: colorBreak.seamSlant
+
+    function seamTopX(index) {
+        return colorBreak.seamTopX(index)
+    }
+
+    function seamBottomX(index) {
+        return colorBreak.seamBottomX(index)
+    }
 
     readonly property real titleFontSize: Style.px(root.scaleWidth, 10)
     readonly property string eventTitle: root.event && root.event.summary
@@ -23,23 +32,18 @@ Item {
 
     Rectangle {
         id: barBackground
+        objectName: "barBackground"
         anchors.fill: parent
         anchors.rightMargin: Style.px(root.scaleWidth, 1)
-        radius: Style.px(root.scaleWidth, 3)
         color: "transparent"
-        clip: true
 
-        Repeater {
-            model: root.colors && root.colors.length > 0
-                ? root.colors : [root.calendarColor]
-
-            delegate: Rectangle {
-                objectName: "barSegment" + index
-                x: index * (barBackground.width / root.colorCount)
-                width: barBackground.width / root.colorCount
-                height: barBackground.height
-                color: modelData
-            }
+        ColorBreak {
+            id: colorBreak
+            objectName: "barColors"
+            anchors.fill: parent
+            colors: root.colors
+            fallbackColor: root.calendarColor
+            cornerRadius: Style.px(root.scaleWidth, 3)
         }
     }
 

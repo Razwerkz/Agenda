@@ -2,6 +2,13 @@
 
 All notable changes to Agenda are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- Merged event color breaks use forward-slanted (`/`) seams instead of
+  vertical splits.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
