@@ -306,21 +306,28 @@ Item {
                         color: theme.foreground
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
-                        opacity: root.moonCalendarAvailable ? 1 : 0.5
+                        opacity: (root.moonCalendarAvailable
+                            && root.replaceMoonEvents) ? 1 : 0.5
                     }
 
                     QQC2.Switch {
                         objectName: "showMoonPhasesToggle"
-                        checked: root.showMoonPhases
-                        enabled: root.moonCalendarAvailable
+                        checked: root.replaceMoonEvents && root.showMoonPhases
+                        enabled: root.moonCalendarAvailable && root.replaceMoonEvents
                         opacity: enabled ? 1 : 0.5
-                        onToggled: root.showMoonPhasesToggled(checked)
+                        onToggled: {
+                            if (enabled) {
+                                root.showMoonPhasesToggled(checked)
+                            }
+                        }
                     }
                 }
 
                 Text {
                     Layout.fillWidth: true
-                    text: "When off, moon marks appear only on days with Phases of the Moon events."
+                    text: root.replaceMoonEvents
+                        ? "When off, moon marks appear only on days with Phases of the Moon events."
+                        : "Enable replacement above to use moon icons."
                     color: theme.muted
                     font.pixelSize: 10
                     wrapMode: Text.WordWrap

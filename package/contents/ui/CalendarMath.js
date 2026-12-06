@@ -378,7 +378,10 @@ function moonEventDates(events, moonCalendarId) {
     return result
 }
 
-function moonPhasesForDisplay(moonPhases, events, moonCalendarId, showEachDay) {
+function moonPhasesForDisplay(moonPhases, events, moonCalendarId, showEachDay, replaceMoonEvents) {
+    if (!replaceMoonEvents) {
+        return {}
+    }
     var source = moonPhases || {}
     if (showEachDay) {
         return source

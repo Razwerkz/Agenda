@@ -676,16 +676,19 @@ TestCase {
             "2026-12-06": "waxing-crescent",
             "2026-12-07": "first-quarter"
         }
-        const filtered = CalendarMath.moonPhasesForDisplay(phases, events, "moon", false)
+        const filtered = CalendarMath.moonPhasesForDisplay(phases, events, "moon", false, true)
         compare(filtered["2026-12-02"], "full")
         compare(filtered["2026-12-03"], undefined)
         compare(filtered["2026-12-05"], "new")
         compare(filtered["2026-12-06"], "waxing-crescent")
         compare(filtered["2026-12-07"], undefined)
-        const all = CalendarMath.moonPhasesForDisplay(phases, events, "moon", true)
+        const all = CalendarMath.moonPhasesForDisplay(phases, events, "moon", true, true)
         compare(Object.keys(all).length, 5)
-        const none = CalendarMath.moonPhasesForDisplay(phases, events, "", false)
+        const none = CalendarMath.moonPhasesForDisplay(phases, events, "", false, true)
         compare(Object.keys(none).length, 0)
+        const replacementOff = CalendarMath.moonPhasesForDisplay(
+            phases, events, "moon", true, false)
+        compare(Object.keys(replacementOff).length, 0)
 
         const row = createTemporaryObject(weekRowComponent, testCase, {
             width: 1440,
@@ -833,6 +836,23 @@ TestCase {
         verify(show !== null)
         compare(replace.enabled, false)
         compare(show.enabled, false)
+    }
+
+    function test_settings_show_toggle_is_off_when_replacement_is_off() {
+        const overlay = createTemporaryObject(settingsOverlayComponent, testCase, {
+            moonCalendarAvailable: true,
+            replaceMoonEvents: false,
+            showMoonPhases: true
+        })
+        verify(overlay !== null)
+        const replace = findChild(overlay, "replaceMoonEventsToggle")
+        const show = findChild(overlay, "showMoonPhasesToggle")
+        verify(replace !== null)
+        verify(show !== null)
+        compare(replace.enabled, true)
+        compare(replace.checked, false)
+        compare(show.enabled, false)
+        compare(show.checked, false)
     }
 
     function test_settings_appearance_controls_emit() {
