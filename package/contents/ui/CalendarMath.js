@@ -187,8 +187,10 @@ function layoutWeek(weekStart, events, budget) {
     var start = atMidnight(weekStart)
     var end = addDays(start, 6)
     var source = events || []
-    var barBudget = Math.max(1, (budget && budget.bars) || 1)
-    var chipBudget = Math.max(1, (budget && budget.chips) || 1)
+    var barBudget = budget && budget.bars !== undefined
+        ? Math.max(0, budget.bars) : 1
+    var chipBudget = budget && budget.chips !== undefined
+        ? Math.max(0, budget.chips) : 1
 
     var barCandidates = []
     var chipCandidates = []

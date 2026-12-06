@@ -26,6 +26,7 @@ Item {
     readonly property real bottomInset: Style.px(scaleWidth, 2)
     readonly property real chipGap: Style.px(scaleWidth, 1)
     readonly property real maxChipHeight: Style.px(scaleWidth, 16)
+    readonly property real minChipHeight: Math.max(1, Style.px(scaleWidth, 12))
     readonly property real chipTop: dateRowHeight + barSpace
     readonly property real chipsAreaHeight: Math.max(0, height - chipTop
         - (hiddenCount > 0 ? moreHeight + bottomInset : bottomInset))

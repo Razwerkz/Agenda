@@ -8,6 +8,9 @@ TestCase {
     id: testCase
     name: "Agenda"
     when: windowShown
+    // qmltestrunner leaves the TestCase hidden; show it so effective
+    // visibility and real mouse clicks behave like the running widget.
+    visible: true
 
     Component {
         id: monthGridComponent
@@ -59,9 +62,25 @@ TestCase {
         verify(grid !== null)
         compare(grid.weekCount, 5)
         compare(grid.weekdayHeight, 26)
+        compare(grid.scaleWidth, Math.min(1440, 900 * 16 / 9))
         const firstRow = findChild(grid, "weekRow0")
         verify(firstRow !== null)
         compare(firstRow.width, 1440)
+        compare(firstRow.scaleWidth, grid.scaleWidth)
+    }
+
+    function test_wide_short_grid_uses_height_fitted_scale() {
+        const grid = createTemporaryObject(monthGridComponent, testCase, {
+            width: 1920,
+            height: 600,
+            today: new Date(2026, 4, 15)
+        })
+        verify(grid !== null)
+        compare(grid.weekCount, 6)
+        compare(grid.scaleWidth, 600 * 16 / 9)
+        const firstRow = findChild(grid, "weekRow0")
+        verify(firstRow !== null)
+        compare(firstRow.scaleWidth, grid.scaleWidth)
     }
 
     function test_day_cell_scales_by_grid_not_cell_width() {
@@ -220,5 +239,66 @@ TestCase {
         const moreTop = more.mapToItem(cell, 0, 0).y
         verify(chipBottom <= moreTop + 0.01)
         verify(chipBottom <= cell.height)
+    }
+
+    function shortRowEvents() {
+        const events = [{
+            id: "bar",
+            summary: "All day",
+            allDay: true,
+            start: { date: "2026-05-15" },
+            end: { date: "2026-05-16" },
+            calendarId: "c1"
+        }]
+        for (let i = 0; i < 8; i++) {
+            const startHour = 8 + i
+            const endHour = 9 + i
+            events.push({
+                id: "t" + i,
+                summary: "Timed " + i,
+                allDay: false,
+                start: { dateTime: "2026-05-15T" + (startHour < 10 ? "0" : "") + startHour + ":00:00" },
+                end: { dateTime: "2026-05-15T" + (endHour < 10 ? "0" : "") + endHour + ":00:00" },
+                calendarId: "c1"
+            })
+        }
+        return events
+    }
+
+    function verifyWideShortRow(width, height) {
+        // Six-week shell: the row sees the grid's height-fitted scale basis.
+        const scaleWidth = Math.min(width, height * 6 * 16 / 9)
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: width,
+            height: height,
+            scaleWidth: scaleWidth,
+            weekStart: new Date(2026, 4, 10),
+            today: new Date(2026, 4, 15),
+            events: shortRowEvents(),
+            calendarMap: { c1: { backgroundColor: "#039be5" } }
+        })
+        verify(row !== null)
+        const cell = findChild(row, "weekRowDay5")
+        verify(cell !== null)
+        // No event may disappear: every timed event is a chip or in +N more,
+        // and any visible chip must be readable.
+        compare(cell.chips.length + cell.hiddenCount >= 8, true)
+        if (cell.chips.length > 0) {
+            verify(cell.chipHeight >= cell.minChipHeight)
+        }
+        if (cell.hiddenCount > 0) {
+            const more = findChild(cell, "moreLabel")
+            verify(more !== null)
+            compare(more.text, "+" + cell.hiddenCount + " more")
+        }
+        // Bar lanes must stop before the +N more band.
+        verify(row.dateRowHeight + row.bars.length * row.barHeight
+               <= row.height - row.moreReserve + 0.5)
+        compare(row.bars.length, 1)
+    }
+
+    function test_wide_short_rows_never_hide_events() {
+        verifyWideShortRow(1834, 68.5)
+        verifyWideShortRow(1834, 82)
     }
 }

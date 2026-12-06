@@ -15,7 +15,11 @@ Item {
     readonly property int displayMonth: today.getMonth()
     readonly property var weeks: CalendarMath.weeksForMonth(new Date(displayYear, displayMonth, 1))
     readonly property int weekCount: weeks.length
-    readonly property real weekdayHeight: Style.px(width, 26)
+
+    // Width-only scaling makes chrome huge on wide, short grids and squeezes
+    // the event lanes out of the row. Cap the basis at the 16:9 height fit.
+    readonly property real scaleWidth: Math.min(width, Math.max(0, height) * 16 / 9)
+    readonly property real weekdayHeight: Style.px(scaleWidth, 26)
 
     signal eventClicked(var event, var anchorItem)
     signal moreClicked(var date, var anchorItem)
@@ -37,12 +41,12 @@ Item {
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: Style.px(root.width, 8)
+                        anchors.leftMargin: Style.px(root.scaleWidth, 8)
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData
                         color: Style.muted
-                        font.pixelSize: Style.px(root.width, 11)
-                        font.letterSpacing: Style.px(root.width, 1.5)
+                        font.pixelSize: Style.px(root.scaleWidth, 11)
+                        font.letterSpacing: Style.px(root.scaleWidth, 1.5)
                         font.weight: Font.DemiBold
                     }
                 }
@@ -63,6 +67,7 @@ Item {
                     y: index * (weeksHost.height / root.weekCount)
                     width: weeksHost.width
                     height: weeksHost.height / root.weekCount
+                    scaleWidth: root.scaleWidth
                     weekStart: modelData
                     today: root.today
                     events: root.events

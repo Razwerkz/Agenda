@@ -11,6 +11,8 @@ Item {
     property date today: new Date()
     property var moonPhases: ({})
     property var calendarMap: ({})
+    // MonthGrid passes its height-fitted basis; standalone use falls back to width.
+    property real scaleWidth: width
 
     signal eventClicked(var event, var anchorItem)
     signal moreClicked(var date, var anchorItem)
@@ -25,12 +27,37 @@ Item {
     }
 
     readonly property real cellWidth: width / 7
-    readonly property real padding: Style.px(width, 8)
-    readonly property real numberSize: Style.px(width, 24)
-    readonly property real dateGap: Style.px(width, 2)
+    readonly property real padding: Style.px(scaleWidth, 8)
+    readonly property real numberSize: Style.px(scaleWidth, 24)
+    readonly property real dateGap: Style.px(scaleWidth, 2)
     readonly property real dateRowHeight: padding + numberSize + dateGap
-    readonly property real barHeight: Style.px(width, 17)
-    readonly property var budget: CalendarMath.laneBudget(height)
+    readonly property real barHeight: Math.max(1, Style.px(scaleWidth, 17))
+    readonly property real moreReserve: Style.px(scaleWidth, 14)
+    readonly property real minChipHeight: Math.max(1, Style.px(scaleWidth, 12))
+    readonly property real chipGap: Style.px(scaleWidth, 1)
+
+    // laneBudget describes the preferred target-size capability. The fitted
+    // budgets additionally cap lanes to the pixels this row actually has, so
+    // an over-budget event becomes "+N more" instead of a zero-height chip.
+    readonly property var baseBudget: CalendarMath.laneBudget(height)
+    readonly property int fittedBarBudget: {
+        var available = height - dateRowHeight - moreReserve
+        if (available <= 0) {
+            return 0
+        }
+        return Math.max(0, Math.min(baseBudget.bars, Math.floor(available / barHeight)))
+    }
+    readonly property int fittedChipBudget: {
+        var available = height - dateRowHeight - fittedBarBudget * barHeight - moreReserve
+        if (available <= 0) {
+            return 0
+        }
+        var step = minChipHeight + chipGap
+        return Math.max(1, Math.min(baseBudget.chips,
+            Math.floor((available + chipGap) / step)))
+    }
+    readonly property var budget: ({ bars: fittedBarBudget, chips: fittedChipBudget })
+
     readonly property var weekLayout: CalendarMath.layoutWeek(weekStart, events, budget)
     readonly property var bars: weekLayout.bars
     readonly property var dayLayouts: weekLayout.days
@@ -80,7 +107,7 @@ Item {
                 objectName: "weekRowDay" + index
                 width: root.cellWidth
                 height: root.height
-                scaleWidth: root.width
+                scaleWidth: root.scaleWidth
                 dayDate: modelData
                 isToday: CalendarMath.isSameDay(modelData, root.today)
                 isOtherMonth: !CalendarMath.isSameMonth(modelData, root.today)
@@ -116,7 +143,7 @@ Item {
             span: modelData.span
             cellWidth: root.cellWidth
             barHeight: root.barHeight
-            scaleWidth: root.width
+            scaleWidth: root.scaleWidth
             opacity: root.barIsDimmed(modelData) ? 0.42 : 1.0
 
             onClicked: function (event, anchorItem) {
