@@ -127,6 +127,13 @@ class CacheStore:
     def save(self, data: dict[str, Any]) -> None:
         _atomic_write_json(self.path, data)
 
+    def clear(self) -> None:
+        """Remove the cache so signed-out state cannot expose old events."""
+        try:
+            self.path.unlink()
+        except FileNotFoundError:
+            pass
+
 
 def save_client_config(config: dict[str, Any], path: Path) -> None:
     """Persist a Google OAuth client-secret document with mode 0600."""

@@ -18,6 +18,8 @@ REQUIRED_FILES = [
     PACKAGE / "contents" / "ui" / "WeekRow.qml",
     PACKAGE / "contents" / "ui" / "DayCell.qml",
     PACKAGE / "contents" / "ui" / "MoonIcon.qml",
+    PACKAGE / "contents" / "ui" / "SettingsOverlay.qml",
+    PACKAGE / "contents" / "ui" / "SessionEpoch.qml",
 ]
 
 
@@ -53,6 +55,24 @@ def test_main_qml_uses_transparent_plasmoid_shell():
     assert "Layout.preferredHeight: 900" in source
     assert "Format.header(root.now)" in source
     assert "Format.clock(root.now)" in source
+
+
+def test_main_qml_auth_wiring_survives_sign_out():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    # Stale state/sync callbacks are ignored after a session change.
+    assert "SessionEpoch {" in source
+    assert "sessionEpoch.begin()" in source
+    assert "sessionEpoch.isCurrent(epoch)" in source
+    # Login has a busy state for the long browser flow.
+    assert "property bool authBusy" in source
+    assert "root.isSyncing || root.authBusy" in source
+    assert "320000" in source
+    # The first sync only runs once loadState confirms authentication, and
+    # the timer falls back to state reloads while signed out.
+    assert "if (root.authenticated)" in source
+    assert "root.loadState()" in source
+    assert "root.sync()" in source
+    assert "/api/auth/logout" in source
 
 
 def _config_entries(path: Path) -> dict[str, tuple[str, str]]:

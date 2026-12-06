@@ -215,6 +215,30 @@ def test_post_auth_login_and_logout_call_service(tmp_path):
     assert fake_service.logout_calls == 1
 
 
+def test_sign_out_clears_cached_calendars_and_events(tmp_path):
+    cache = CacheStore(tmp_path / "cache.json")
+    cache.save(_sync_state())
+    fake_service = FakeCalendarService(state=_sync_state())
+    app = AgendaApp(CredentialStore("test"), cache, fake_service)
+    server, thread = _start(app)
+    try:
+        status, body = _post(server, "/api/auth/logout", {})
+        state_status, state = _get(server, "/api/state")
+    finally:
+        server.shutdown(); thread.join()
+
+    assert status == 200
+    assert body == {"authenticated": False}
+    assert fake_service.logout_calls == 1
+    assert state_status == 200
+    assert state["calendars"] == []
+    assert state["events"] == []
+    assert state["auth"]["authenticated"] is False
+    # The signed-out grid still receives the current date range and moons.
+    assert state["range"]["start"] is not None
+    assert state["moon_phases"] != {}
+
+
 def test_post_auth_login_failure_returns_502(tmp_path):
     fake_service = FakeCalendarService(login_result=False)
     app = AgendaApp(

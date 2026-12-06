@@ -73,6 +73,15 @@ class AgendaApp:
                 self.cache_store.save(state)
             return state
 
+    def sign_out(self) -> None:
+        """Clear credentials and cached data without racing an in-flight sync."""
+        if self.calendar_service is None:
+            raise RuntimeError("Calendar service unavailable")
+        with self._sync_lock:
+            self.calendar_service.sign_out()
+            with self._cache_lock:
+                self.cache_store.clear()
+
 
 class _AgendaHandler(BaseHTTPRequestHandler):
     app: AgendaApp
@@ -165,7 +174,7 @@ class _AgendaHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"authenticated": True})
         else:
             try:
-                self.app.calendar_service.sign_out()
+                self.app.sign_out()
             except Exception as exc:
                 self._send_json(502, {"error": str(exc) or "Sign out failed"})
                 return

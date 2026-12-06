@@ -51,6 +51,12 @@ TestCase {
         }
     }
 
+    Component {
+        id: sessionEpochComponent
+
+        SessionEpoch {}
+    }
+
     function test_header_is_exact() {
         const d = new Date(2026, 11, 2, 2, 51, 20)
         compare(Format.header(d), "Wednesday - December 02, 2026")
@@ -344,7 +350,23 @@ TestCase {
     function test_sync_interval_is_fifteen_minutes() {
         compare(CalendarMath.syncIntervalMillis(900), 900000)
         compare(CalendarMath.syncIntervalMillis(30), 60000)
+        compare(CalendarMath.syncIntervalMillis(59), 60000)
+        compare(CalendarMath.syncIntervalMillis(60), 60000)
+        compare(CalendarMath.syncIntervalMillis(-5), 60000)
         compare(CalendarMath.syncIntervalMillis(NaN), 900000)
+        compare(CalendarMath.syncIntervalMillis(null), 900000)
+        compare(CalendarMath.syncIntervalMillis(undefined), 900000)
+        compare(CalendarMath.syncIntervalMillis(Infinity), 900000)
+    }
+
+    function test_session_epoch_rejects_stale_tokens() {
+        const session = createTemporaryObject(sessionEpochComponent, testCase, {})
+        verify(session !== null)
+        const first = session.begin()
+        compare(session.isCurrent(first), true)
+        const second = session.begin()
+        compare(session.isCurrent(second), true)
+        compare(session.isCurrent(first), false)
     }
 
     function test_settings_calendar_toggle_emits() {
@@ -390,5 +412,12 @@ TestCase {
         verify(source.indexOf("/api/sync") !== -1)
         verify(source.indexOf("/api/auth/login") !== -1)
         verify(source.indexOf("/api/auth/logout") !== -1)
+        // Sign-out durability: session tokens gate stale callbacks and the
+        // login flow gets a real busy state.
+        verify(source.indexOf("SessionEpoch {") !== -1)
+        verify(source.indexOf("sessionEpoch.begin()") !== -1)
+        verify(source.indexOf("sessionEpoch.isCurrent(epoch)") !== -1)
+        verify(source.indexOf("root.authBusy") !== -1)
+        verify(source.indexOf("320000") !== -1)
     }
 }

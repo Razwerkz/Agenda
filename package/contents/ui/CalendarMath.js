@@ -206,7 +206,8 @@ function filterVisibleEvents(events, hiddenCalendarIds) {
 // often than once a minute, and fall back to the default for bad values.
 function syncIntervalMillis(seconds) {
     var value = Number(seconds)
-    if (!isFinite(value)) {
+    if (seconds === null || seconds === undefined || seconds === ""
+            || !isFinite(value)) {
         value = 900
     }
     return Math.max(60, value) * 1000

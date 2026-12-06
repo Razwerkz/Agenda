@@ -119,7 +119,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "Paste your Google OAuth client JSON, or leave it empty to use the saved client file."
+                        text: "Paste your Google OAuth client JSON, or leave it empty to use ~/.config/agenda/google_client_secret.json."
                         color: Style.muted
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap

@@ -37,6 +37,7 @@ def _run_qml_test() -> subprocess.CompletedProcess:
     env = os.environ.copy()
     env["QT_FORCE_STDERR_LOGGING"] = "1"
     env["QT_QPA_PLATFORM"] = "offscreen"
+    env["QML_XHR_ALLOW_FILE_READ"] = "1"
     result = subprocess.run(
         [runner, "-platform", "offscreen", "-input", str(QML_TEST)],
         capture_output=True,

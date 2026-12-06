@@ -33,6 +33,7 @@ PlasmoidItem {
 
     property bool backendOnline: false
     property bool isSyncing: false
+    property bool authBusy: false
     property string lastDateKey: ""
 
     property var hiddenCalendarIds: (Plasmoid.configuration.hiddenCalendarIds || []).slice()
@@ -56,6 +57,10 @@ PlasmoidItem {
     ApiClient {
         id: api
         port: Plasmoid.configuration.port || 49153
+    }
+
+    SessionEpoch {
+        id: sessionEpoch
     }
 
     function applyState(data) {
@@ -87,9 +92,19 @@ PlasmoidItem {
     }
 
     function loadState() {
+        var epoch = sessionEpoch.epoch
         api.request("GET", "/api/state", null, function(status, data) {
+            if (!sessionEpoch.isCurrent(epoch)) {
+                return
+            }
             if (status === 200 && data) {
                 root.applyState(data)
+                // loadState runs before the first sync and whenever the
+                // signed-out app needs fresh moon phases; never POST /sync
+                // until the backend has confirmed a usable token.
+                if (root.authenticated) {
+                    root.sync()
+                }
             } else {
                 root.backendOnline = false
                 if (data && data.error) {
@@ -104,7 +119,11 @@ PlasmoidItem {
             return
         }
         root.isSyncing = true
+        var epoch = sessionEpoch.epoch
         api.request("POST", "/api/sync", {}, function(status, data) {
+            if (!sessionEpoch.isCurrent(epoch)) {
+                return
+            }
             root.isSyncing = false
             if (status === 200 && data) {
                 root.applyState(data)
@@ -117,8 +136,16 @@ PlasmoidItem {
             } else {
                 // The backend answered, so cached state stays trustworthy.
                 root.backendOnline = true
-                if (data && data.error) {
-                    root.lastError = "" + data.error
+                var message = (data && data.error) ? "" + data.error : ""
+                if (status === 502
+                        && message.toLowerCase().indexOf("not authenticated") !== -1) {
+                    // The token disappeared or expired. Keep cached events
+                    // (design: auth-expired state) but leave signed-in UI.
+                    root.authenticated = false
+                    root.accountLabel = ""
+                    root.lastError = ""
+                } else if (message !== "") {
+                    root.lastError = message
                 }
             }
         }, 60000)
@@ -157,9 +184,19 @@ PlasmoidItem {
             }
         }
 
+        // Signing in starts a new session: ignore any sync or state request
+        // that was already in flight under the previous session.
+        var epoch = sessionEpoch.begin()
+        root.isSyncing = false
+        root.authBusy = true
         root.lastError = ""
         api.request("POST", "/api/auth/login", body, function(status, data) {
+            if (!sessionEpoch.isCurrent(epoch)) {
+                return
+            }
+            root.authBusy = false
             if (status === 200) {
+                root.backendOnline = true
                 root.authenticated = !data || data.authenticated !== false
                 if (data && data.account) {
                     var account = data.account
@@ -168,7 +205,9 @@ PlasmoidItem {
                             : "" + account
                 }
                 root.lastError = ""
-                root.sync()
+                if (root.authenticated) {
+                    root.sync()
+                }
             } else {
                 root.backendOnline = status !== 0
                 root.lastError = (data && data.error)
@@ -178,21 +217,37 @@ PlasmoidItem {
     }
 
     function signOut() {
+        // Log out starts a new session; a sync that was already running must
+        // not be able to re-apply its signed-in snapshot when it finishes.
+        var epoch = sessionEpoch.begin()
+        root.isSyncing = false
+        root.authBusy = false
         api.request("POST", "/api/auth/logout", {}, function(status, data) {
-            root.calendars = []
-            root.events = []
-            root.moonPhases = ({})
-            root.authenticated = false
-            root.accountLabel = ""
+            if (!sessionEpoch.isCurrent(epoch)) {
+                return
+            }
             if (status === 200) {
+                root.calendars = []
+                root.events = []
+                root.moonPhases = ({})
+                root.authenticated = false
+                root.accountLabel = ""
+                root.lastSync = ""
+                root.backendOnline = true
                 root.lastError = ""
-            } else {
+                // The backend clears its cache on logout, so this reload only
+                // restores the current grid range and moon phases.
+                root.loadState()
+            } else if (status === 0) {
                 root.backendOnline = false
                 if (data && data.error) {
                     root.lastError = "" + data.error
                 }
+            } else {
+                root.backendOnline = true
+                root.lastError = (data && data.error)
+                        ? "" + data.error : "Sign out failed"
             }
-            root.loadState()
         }, 15000)
     }
 
@@ -202,8 +257,9 @@ PlasmoidItem {
 
     Component.onCompleted: {
         root.lastDateKey = Format.isoDate(root.now)
+        // loadState triggers the first sync once the backend confirms that a
+        // usable token exists, avoiding a doomed POST when signed out.
         loadState()
-        sync()
     }
 
     Timer {
@@ -215,8 +271,13 @@ PlasmoidItem {
             var key = Format.isoDate(root.now)
             if (root.lastDateKey !== key) {
                 root.lastDateKey = key
-                // The view is date-driven; a new local day needs events for it.
-                root.sync()
+                // The view is date-driven; a new local day needs events for it
+                // (or fresh moon phases when there is no signed-in account).
+                if (root.authenticated) {
+                    root.sync()
+                } else {
+                    root.loadState()
+                }
             }
         }
     }
@@ -226,7 +287,15 @@ PlasmoidItem {
             Plasmoid.configuration.syncIntervalSeconds || 900)
         running: true
         repeat: true
-        onTriggered: root.sync()
+        onTriggered: {
+            if (root.authenticated) {
+                root.sync()
+            } else {
+                // Re-discover a backend/token that came up after startup
+                // without triggering a red "not authenticated" error.
+                root.loadState()
+            }
+        }
     }
 
     fullRepresentation: Item {
@@ -325,7 +394,7 @@ PlasmoidItem {
             hiddenCalendarIds: root.hiddenCalendarIds
             lastError: root.lastError
             backendOnline: root.backendOnline
-            busy: root.isSyncing
+            busy: root.isSyncing || root.authBusy
 
             onSignInRequested: function (clientConfigText) {
                 root.signIn(clientConfigText)
