@@ -127,6 +127,16 @@ def test_moon_merge_and_clock_setting_wiring():
     assert "enabled: root.moonCalendarAvailable" in settings
 
 
+def test_header_buttons_mirror_task_keeper_style():
+    source = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
+    assert 'objectName: "syncButton"' in source
+    assert 'source: "view-refresh"' in source
+    assert 'source: "configure"' in source
+    assert "root.isSyncing ? \"Syncing…\"" not in source
+    assert "function refreshNow" in source
+    assert "refreshWeather()" in source
+
+
 def test_weather_setting_and_render_wiring():
     main = (PACKAGE / "contents" / "ui" / "main.qml").read_text(encoding="utf-8")
     assert "refreshWeather" in main

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.kirigami as Kirigami
 import "CalendarMath.js" as CalendarMath
 import "Format.js" as Format
 import "Style.js" as Style
@@ -533,6 +534,7 @@ PlasmoidItem {
 
     function refreshNow() {
         root.sync()
+        root.refreshWeather()
     }
 
     function refreshWeather() {
@@ -664,10 +666,9 @@ PlasmoidItem {
                         visible: text !== ""
                         Layout.preferredWidth: Math.min(implicitWidth, Style.px(root.width, 440))
                         Layout.maximumWidth: Style.px(root.width, 440)
-                        text: root.isSyncing ? "Syncing…"
-                            : (!root.authenticated
-                                ? "Connect Google Calendar in settings"
-                                : root.lastError)
+                        text: !root.authenticated
+                            ? "Connect Google Calendar in settings"
+                            : root.lastError
                         color: (root.authenticated && root.backendOnline
                                 && !root.isSyncing && root.lastError !== "")
                             ? theme.error : theme.muted
@@ -680,13 +681,40 @@ PlasmoidItem {
                     Layout.fillWidth: true
                 }
 
-                QQC2.Button {
+                Rectangle {
                     objectName: "addEventButton"
-                    text: "Add event"
+                    Layout.preferredWidth: addEventText.implicitWidth
+                        + Style.px(root.width, 20)
+                    Layout.preferredHeight: Style.px(root.width, 28)
+                    radius: Style.px(root.width, 6)
+                    color: addEventMouse.containsMouse && enabled
+                        ? theme.shade(0.2) : "transparent"
+                    border.width: 1
+                    border.color: theme.shade(0.3)
+                    opacity: root.canAddEvent ? 1 : 0.5
                     enabled: root.canAddEvent
-                    onClicked: root.openAddEditor()
 
-                    QQC2.ToolTip.visible: hovered && !root.canAddEvent
+                    Text {
+                        id: addEventText
+                        anchors.centerIn: parent
+                        text: "Add event"
+                        color: theme.foreground
+                        font.pixelSize: Style.px(root.width, 12)
+                    }
+
+                    HoverHandler {
+                        id: addEventHover
+                    }
+
+                    MouseArea {
+                        id: addEventMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: root.canAddEvent
+                        onClicked: root.openAddEditor()
+                    }
+
+                    QQC2.ToolTip.visible: addEventHover.hovered && !root.canAddEvent
                     QQC2.ToolTip.text: root.authenticated
                         ? "No writable calendar is visible"
                         : "Connect Google Calendar in settings to add events"
@@ -712,11 +740,71 @@ PlasmoidItem {
                     }
                 }
 
-                QQC2.Button {
+                Rectangle {
+                    objectName: "syncButton"
+                    Layout.preferredWidth: Style.px(root.width, 30)
+                    Layout.preferredHeight: Style.px(root.width, 28)
+                    radius: Style.px(root.width, 6)
+                    opacity: root.isSyncing ? 0.5 : 1.0
+                    enabled: !root.isSyncing
+                    color: syncHover.hovered && enabled
+                        ? theme.shade(0.22) : "transparent"
+                    border.width: 1
+                    border.color: theme.shade(0.3)
+
+                    Kirigami.Icon {
+                        objectName: "syncIcon"
+                        anchors.centerIn: parent
+                        width: Style.px(root.width, 16)
+                        height: width
+                        source: "view-refresh"
+                        color: theme.foreground
+                    }
+
+                    HoverHandler {
+                        id: syncHover
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !root.isSyncing
+                        onClicked: root.refreshNow()
+                    }
+
+                    QQC2.ToolTip.visible: syncHover.hovered
+                    QQC2.ToolTip.text: root.isSyncing ? "Syncing" : "Sync now"
+                }
+
+                Rectangle {
                     objectName: "settingsButton"
-                    text: "⚙"
-                    font.pixelSize: Style.px(root.width, 18)
-                    onClicked: root.openSettings()
+                    Layout.preferredWidth: Style.px(root.width, 30)
+                    Layout.preferredHeight: Style.px(root.width, 28)
+                    radius: Style.px(root.width, 6)
+                    color: settingsHover.hovered ? theme.shade(0.22) : "transparent"
+                    border.width: 1
+                    border.color: theme.shade(0.3)
+
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: Style.px(root.width, 16)
+                        height: width
+                        source: "configure"
+                        color: theme.foreground
+                    }
+
+                    HoverHandler {
+                        id: settingsHover
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.openSettings()
+                    }
+
+                    QQC2.ToolTip.visible: settingsHover.hovered
+                    QQC2.ToolTip.text: "Settings"
                 }
             }
 
