@@ -45,10 +45,10 @@ Item {
         && weather.sunrise !== ""
     readonly property bool hasSunset: hasWeather && weather.sunset !== undefined
         && weather.sunset !== ""
-    readonly property real weatherIconSize: Style.px(scaleWidth, 15)
-    readonly property real sunIconSize: Style.px(scaleWidth, 11)
+    readonly property real weatherIconSize: Style.px(scaleWidth, 17)
+    readonly property real sunIconSize: Style.px(scaleWidth, 13)
     readonly property real sunRowHeight: (hasSunrise || hasSunset)
-        ? Style.px(scaleWidth, 14) : 0
+        ? Style.px(scaleWidth, 15) : 0
     readonly property real bottomReserve: bottomInset + sunRowHeight
         + (hiddenCount > 0 ? moreHeight : 0)
     readonly property string weatherTooltipText: {
@@ -245,6 +245,7 @@ Item {
         opacity: root.isOtherMonth ? 0.34 : 0.58
 
         SunEventIcon {
+            objectName: "sunriseIcon"
             width: root.sunIconSize
             height: root.sunIconSize
             sunrise: true
@@ -292,6 +293,7 @@ Item {
         }
 
         SunEventIcon {
+            objectName: "sunsetIcon"
             width: root.sunIconSize
             height: root.sunIconSize
             sunrise: false
