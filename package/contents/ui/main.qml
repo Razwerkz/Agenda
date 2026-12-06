@@ -317,6 +317,7 @@ PlasmoidItem {
                     root.editorError = (data && data.error)
                         ? "" + data.error : "Save failed"
                     eventEditor.errorText = root.editorError
+                    eventEditor.forceActiveFocus()
                 }
             }, 60000)
             return
@@ -365,6 +366,7 @@ PlasmoidItem {
                 root.editorError = (data && data.error)
                     ? "" + data.error : "Save failed"
                 eventEditor.errorText = root.editorError
+                eventEditor.forceActiveFocus()
             }
         }, 60000)
     }
@@ -734,6 +736,7 @@ PlasmoidItem {
             onRejected: {
                 root.saveScopeOpen = false
                 root.pendingSavePayload = null
+                eventEditor.forceActiveFocus()
             }
         }
 

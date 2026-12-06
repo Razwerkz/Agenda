@@ -115,6 +115,9 @@ ColumnLayout {
 
     function syncControls() {
         root._syncing = true
+        if (customFrequencyCombo.currentIndex !== root.customFrequencyIndex()) {
+            customFrequencyCombo.currentIndex = root.customFrequencyIndex()
+        }
         if (intervalSpin.value !== root.interval) {
             intervalSpin.value = root.interval
         }
@@ -123,6 +126,7 @@ ColumnLayout {
         if (countSpin.value !== desiredCount) {
             countSpin.value = desiredCount
         }
+        untilPopup.value = root.untilDate
         root._syncing = false
     }
 
@@ -326,6 +330,32 @@ ColumnLayout {
         return "never"
     }
 
+    function customFrequencyIndex() {
+        var order = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]
+        var index = order.indexOf(root.frequency)
+        return index === -1 ? 1 : index
+    }
+
+    function customFrequencyForIndex(index) {
+        var order = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]
+        return (index >= 0 && index < order.length) ? order[index] : "WEEKLY"
+    }
+
+    function chooseCustomFrequency(value) {
+        var frequencyValue = ("" + value).toUpperCase()
+        if (["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].indexOf(frequencyValue) === -1) {
+            return
+        }
+        root._loading = true
+        root.frequency = frequencyValue
+        if (frequencyValue === "WEEKLY" && (root.weekdays || []).length === 0) {
+            root.weekdays = [root.startWeekdayCode()]
+        }
+        root._loading = false
+        root.syncControls()
+        root.notifyChanged()
+    }
+
     onSpecChanged: {
         if (!root._loading) {
             root.loadSpec(root.spec)
@@ -340,6 +370,12 @@ ColumnLayout {
 
     onFrequencyChanged: {
         if (!root._loading) {
+            root._syncing = true
+            var index = root.customFrequencyIndex()
+            if (customFrequencyCombo.currentIndex !== index) {
+                customFrequencyCombo.currentIndex = index
+            }
+            root._syncing = false
             root.notifyChanged()
         }
     }
@@ -424,7 +460,31 @@ ColumnLayout {
             spacing: 10
 
             Text {
-                text: "Every"
+                text: "Repeat every"
+                color: Style.muted
+                font.pixelSize: 12
+            }
+
+            QQC2.ComboBox {
+                id: customFrequencyCombo
+                objectName: "customFrequencyCombo"
+                Layout.fillWidth: true
+                model: ["Days", "Weeks", "Months", "Years"]
+                onCurrentIndexChanged: {
+                    if (!root._loading && !root._syncing) {
+                        root.chooseCustomFrequency(
+                            root.customFrequencyForIndex(currentIndex))
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            Text {
+                text: "Interval"
                 color: Style.muted
                 font.pixelSize: 12
             }

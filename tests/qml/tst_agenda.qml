@@ -1015,6 +1015,67 @@ TestCase {
         compare(editor.changed, true)
     }
 
+    function test_event_editor_resyncs_controls_when_reused() {
+        const first = {
+            id: "e1",
+            calendarId: "c1",
+            summary: "First",
+            allDay: false,
+            start: { dateTime: "2026-12-02T09:00:00" },
+            end: { dateTime: "2026-12-02T10:00:00" },
+            recurrence: []
+        }
+        const editor = createEventEditor({ event: first })
+        verify(editor !== null)
+
+        const second = {
+            id: "e2",
+            calendarId: "c1",
+            summary: "Second",
+            allDay: false,
+            start: { dateTime: "2026-12-04T14:15:00" },
+            end: { dateTime: "2026-12-04T15:45:00" },
+            recurrence: []
+        }
+        editor.event = second
+        editor.loadEvent()
+        compare(editor.startHour, 14)
+        compare(editor.startMinute, 15)
+        compare(findChild(editor, "startTimePicker").hours, 14)
+        compare(findChild(editor, "startTimePicker").minutes, 15)
+        compare(findChild(editor, "allDaySwitch").checked, false)
+
+        editor.event = {
+            id: "e3",
+            calendarId: "c1",
+            summary: "All day",
+            allDay: true,
+            start: { date: "2026-12-05" },
+            end: { date: "2026-12-07" },
+            recurrence: []
+        }
+        editor.loadEvent()
+        compare(editor.allDay, true)
+        compare(findChild(editor, "allDaySwitch").checked, true)
+        compare(editor.endDate.getDate(), 6)
+    }
+
+    function test_recurrence_editor_custom_frequency_selector() {
+        const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
+            startDate: new Date(2026, 11, 2)
+        })
+        verify(editor !== null)
+        editor.choosePreset(6)
+        editor.chooseCustomFrequency("MONTHLY")
+        editor.interval = 3
+        const spec = editor.specObject()
+        compare(spec.frequency, "MONTHLY")
+        compare(spec.interval, 3)
+        const combo = findChild(editor, "customFrequencyCombo")
+        verify(combo !== null)
+        compare(combo.currentIndex, 2)
+    }
+
     function test_recurrence_editor_custom_every_two_weeks_round_trips() {
         const editor = createTemporaryObject(recurrenceEditorComponent, testCase, {
             width: 600,

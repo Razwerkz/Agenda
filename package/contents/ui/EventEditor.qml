@@ -100,6 +100,18 @@ Item {
         return list.length > 0 && list[0] && list[0].id ? "" + list[0].id : ""
     }
 
+    function syncEditorControls() {
+        // Controls whose bindings are broken by user interaction must be
+        // reset explicitly when the editor is reused for another event.
+        startTimePicker.hours = root.startHour
+        startTimePicker.minutes = root.startMinute
+        endTimePicker.hours = root.endHour
+        endTimePicker.minutes = root.endMinute
+        startDatePopup.value = root.startDate
+        endDatePopup.value = root.endDate
+        allDaySwitch.checked = root.allDay
+    }
+
     function resetToDefaults() {
         root._loading = true
         titleField.text = ""
@@ -134,6 +146,7 @@ Item {
         root.errorText = ""
         recurrenceEditor.startDate = root.startDate
         recurrenceEditor.loadSpec(root.noneSpec())
+        root.syncEditorControls()
         root._loading = false
     }
 
@@ -200,6 +213,7 @@ Item {
         var spec = (ev.recurrenceSpec && typeof ev.recurrenceSpec === "object")
             ? ev.recurrenceSpec : root.noneSpec()
         recurrenceEditor.loadSpec(spec)
+        root.syncEditorControls()
         root._loading = false
     }
 
@@ -314,6 +328,7 @@ Item {
             return
         }
         root.validationError = ""
+        root.errorText = ""
         root.saveRequested(root.buildPayload())
     }
 
