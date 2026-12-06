@@ -146,3 +146,72 @@ def test_config_contract():
     config_qml = (PACKAGE / "contents" / "config" / "config.qml").read_text(encoding="utf-8")
     assert "ConfigModel" in config_qml
     assert "org.kde.plasma.configuration" in config_qml
+
+
+def test_install_script_installs_venv_applet_and_service():
+    text = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+    assert text.startswith("#!/usr/bin/env bash")
+    assert "set -euo pipefail" in text
+    assert "com.razwerkz.agenda" in text
+    assert ".local/share/agenda" in text
+    # Venv lives under the Agenda share dir.
+    assert "${APP_SHARE_DIR}/venv" in text
+    assert ".local/share/plasma/plasmoids" in text
+    assert "kpackagetool6 -t Plasma/Applet -i" in text
+    assert '"${REPO_DIR}/package"' in text
+    assert "kpackagetool6 -t Plasma/Applet -u" in text
+    assert "cp -a" in text
+    assert "agenda-backend.service" in text
+    assert ".config/systemd/user" in text
+    assert "systemctl --user daemon-reload" in text
+    assert "systemctl --user enable --now agenda-backend.service" in text
+    assert "kbuildsycoca6 --noincremental" in text
+    assert "sudo" not in text
+
+
+def test_uninstall_script_removes_service_and_applet_and_supports_purge():
+    text = (ROOT / "scripts" / "uninstall.sh").read_text(encoding="utf-8")
+    assert text.startswith("#!/usr/bin/env bash")
+    assert "set -euo pipefail" in text
+    # Service is disabled and stopped, then the unit file is removed.
+    assert "systemctl --user disable --now agenda-backend.service" in text
+    assert "agenda-backend.service" in text
+    assert "systemctl --user daemon-reload" in text
+    # Plasmoid removal goes through kpackagetool6 with a plain rm fallback.
+    assert "com.razwerkz.agenda" in text
+    assert ".local/share/plasma/plasmoids" in text
+    assert "kpackagetool6 -t Plasma/Applet -r" in text
+    assert 'rm -rf "${PLASMOID_DEST}"' in text
+    assert "kbuildsycoca6" in text
+    # Data and config are left in place by default; --purge removes them.
+    assert "PURGE=false" in text
+    assert "--purge" in text
+    assert ".local/share/agenda" in text
+    assert ".config/agenda" in text
+    assert "keyring" in text.lower()
+    assert "secret-tool" not in text
+
+
+def test_readme_documents_google_setup_placement_and_development():
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    lower = text.lower()
+    assert "Google Calendar" in text
+    # Personal/Testing consent mode instruction.
+    assert "personal" in lower
+    assert "testing" in lower
+    # OAuth client JSON destination.
+    assert "~/.config/agenda/google_client_secret.json" in text
+    # Install / uninstall commands and the service check.
+    assert "./scripts/install.sh" in text
+    assert "./scripts/uninstall.sh" in text
+    assert "systemctl --user status agenda-backend.service" in text
+    # Widget placement steps.
+    assert "Enter Edit Mode" in text
+    assert "Add or Manage Widgets" in text
+    assert "upper-left" in lower
+    assert "resize" in lower
+    # Development test commands.
+    assert ".venv/bin/pytest -q" in text
+    assert "qmltestrunner" in text
+    assert "qmllint" in text
+    assert "plasmoidviewer -a package" in text
