@@ -45,8 +45,9 @@ Item {
         && weather.sunrise !== ""
     readonly property bool hasSunset: hasWeather && weather.sunset !== undefined
         && weather.sunset !== ""
-    readonly property real weatherIconSize: Style.px(scaleWidth, 17)
-    readonly property real sunIconSize: Style.px(scaleWidth, 13)
+    readonly property real moonIconSize: Style.px(scaleWidth, 13)
+    readonly property real weatherIconSize: moonIconSize
+    readonly property real sunIconSize: moonIconSize
     readonly property real sunRowHeight: (hasSunrise || hasSunset)
         ? Style.px(scaleWidth, 15) : 0
     readonly property real bottomReserve: bottomInset + sunRowHeight
@@ -168,7 +169,7 @@ Item {
         anchors.top: parent.top
         anchors.rightMargin: root.padding
         anchors.topMargin: root.padding
-        width: Style.px(root.scaleWidth, 13)
+        width: root.moonIconSize
         height: width
         phase: root.moonPhase
         tooltipText: root.moonTooltip
