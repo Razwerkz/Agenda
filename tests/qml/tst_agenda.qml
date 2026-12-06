@@ -538,6 +538,33 @@ TestCase {
         compare(closedSpy.count, 2)
     }
 
+    function test_event_detail_card_keeps_actions_visible_at_minimum_size() {
+        const event = timedEvent()
+        event.summary = "A very long event title that should wrap across several lines "
+                + "without pushing the action buttons outside the card"
+        event.location = "Building 7, Floor 12, Room 1204, East Campus"
+        event.description = "Preparing the month grid, reviewing overflow behavior, "
+                + "checking recurrence scopes, and confirming the detail card remains "
+                + "usable with a long description at the minimum supported widget size. "
+                + "This paragraph is intentionally long enough to need scrolling."
+        const card = createTemporaryObject(detailCardComponent, testCase, {
+            width: 960,
+            height: 600,
+            event: event,
+            calendar: workCalendar(),
+            anchorX: 480,
+            anchorY: 300
+        })
+        verify(card !== null)
+        const panel = findChild(card, "eventDetailCard")
+        const del = findChild(card, "deleteButton")
+        verify(panel !== null)
+        verify(del !== null)
+        const deleteBottom = del.mapToItem(card, 0, del.height).y
+        verify(deleteBottom <= panel.y + panel.height + 0.5)
+        verify(panel.y + panel.height <= card.height + 0.5)
+    }
+
     function test_event_detail_card_clamps_and_flips_inside_widget() {
         const card = createTemporaryObject(detailCardComponent, testCase, {
             width: 960,
