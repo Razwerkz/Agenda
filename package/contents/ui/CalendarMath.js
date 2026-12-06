@@ -378,6 +378,74 @@ function moonEventDates(events, moonCalendarId) {
     return result
 }
 
+var PHASE_LABELS = {
+    "new": "New moon",
+    "waxing-crescent": "Waxing crescent",
+    "first-quarter": "First quarter",
+    "waxing-gibbous": "Waxing gibbous",
+    "full": "Full moon",
+    "waning-gibbous": "Waning gibbous",
+    "last-quarter": "Last quarter",
+    "waning-crescent": "Waning crescent"
+}
+
+function phaseLabel(phase) {
+    var key = "" + (phase || "")
+    if (PHASE_LABELS[key]) {
+        return PHASE_LABELS[key]
+    }
+    var text = key.replace(/-/g, " ")
+    return text.length > 0 ? text.charAt(0).toUpperCase() + text.substring(1) : ""
+}
+
+function _parseMoonSummary(summary) {
+    var text = ("" + (summary || "")).trim()
+    var match = text.match(/(\d{1,2}:\d{2})\s*([ap]m)\s*$/i)
+    if (!match) {
+        return { phaseText: text, timeText: "" }
+    }
+    return {
+        phaseText: text.substring(0, match.index).trim(),
+        timeText: match[1] + " " + match[2].toUpperCase()
+    }
+}
+
+// Per-date phase text and event time from the Phases of the Moon calendar.
+function moonDetails(events, moonCalendarId) {
+    var result = {}
+    if (!moonCalendarId) {
+        return result
+    }
+    var source = events || []
+    for (var i = 0; i < source.length; i++) {
+        var event = source[i]
+        if (!event || event.calendarId !== moonCalendarId) {
+            continue
+        }
+        var parsed = _parseMoonSummary(event.summary)
+        var start = eventStartDay(event)
+        var end = eventEndDay(event)
+        if (!start || !end) {
+            continue
+        }
+        var day = start
+        var guard = 0
+        while (daysBetween(day, end) >= 0 && guard < 3660) {
+            var key = _dayKey(day)
+            if (!result[key]) {
+                result[key] = {
+                    phaseText: parsed.phaseText || phaseLabel(""),
+                    timeText: parsed.timeText,
+                    summary: event.summary || ""
+                }
+            }
+            day = addDays(day, 1)
+            guard++
+        }
+    }
+    return result
+}
+
 function moonPhasesForDisplay(moonPhases, events, moonCalendarId, showEachDay, replaceMoonEvents) {
     if (!replaceMoonEvents) {
         return {}

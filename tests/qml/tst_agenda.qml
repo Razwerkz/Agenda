@@ -706,6 +706,60 @@ TestCase {
         compare(findChild(otherDay, "moonIcon").visible, false)
     }
 
+    function test_moon_event_details_parse_phase_and_time() {
+        const events = [
+            { id: "m1", calendarId: "moon", summary: "Full moon 8:28pm",
+              allDay: true, start: { date: "2026-12-23" }, end: { date: "2026-12-24" } },
+            { id: "m2", calendarId: "moon", summary: "Last quarter 1:09am",
+              allDay: true, start: { date: "2026-12-01" }, end: { date: "2026-12-02" } },
+            { id: "x", calendarId: "c1", summary: "Holiday",
+              allDay: true, start: { date: "2026-12-23" }, end: { date: "2026-12-24" } }
+        ]
+        const details = CalendarMath.moonDetails(events, "moon")
+        compare(details["2026-12-23"].phaseText, "Full moon")
+        compare(details["2026-12-23"].timeText, "8:28 PM")
+        compare(details["2026-12-01"].phaseText, "Last quarter")
+        compare(details["2026-12-01"].timeText, "1:09 AM")
+        compare(details["2026-12-24"], undefined)
+        compare(CalendarMath.phaseLabel("waxing-crescent"), "Waxing crescent")
+        compare(CalendarMath.phaseLabel("full"), "Full moon")
+    }
+
+    function test_moon_icon_tooltip_uses_event_time() {
+        const events = [
+            { id: "m1", calendarId: "moon", summary: "Full moon 8:28pm",
+              allDay: true, start: { date: "2026-12-23" }, end: { date: "2026-12-24" } }
+        ]
+        const details = CalendarMath.moonDetails(events, "moon")
+        const row = createTemporaryObject(weekRowComponent, testCase, {
+            width: 1440,
+            height: 130,
+            weekStart: new Date(2026, 11, 20),
+            today: new Date(2026, 11, 23),
+            moonPhases: {
+                "2026-12-23": "full",
+                "2026-12-24": "waning-gibbous"
+            },
+            moonDetails: details
+        })
+        verify(row !== null)
+        const eventDay = findChild(row, "weekRowDay3")
+        const nextDay = findChild(row, "weekRowDay4")
+        verify(eventDay !== null)
+        verify(nextDay !== null)
+        const eventIcon = findChild(eventDay, "moonIcon")
+        const nextIcon = findChild(nextDay, "moonIcon")
+        verify(eventIcon !== null)
+        verify(nextIcon !== null)
+        compare(eventIcon.tooltipText, "Full moon\n8:28 PM")
+        const tooltip = findChild(eventIcon, "moonTooltip")
+        compare(tooltip.text, "Full moon\n8:28 PM")
+        mouseMove(eventIcon, eventIcon.width / 2, eventIcon.height / 2)
+        wait(500)
+        compare(tooltip.visible, true)
+        compare(nextIcon.tooltipText, "Waning gibbous")
+    }
+
     function test_theme_palette_dark_and_light() {
         const dark = createTemporaryObject(agendaThemeComponent, testCase, {
             darkMode: true

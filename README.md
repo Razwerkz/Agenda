@@ -89,7 +89,8 @@ Open the gear and use **Appearance** to customize the HUD:
   marks instead. This and the icon toggle are disabled when no such calendar
   is available.
 - **Show moon phase icons on each day** controls the moon marks. When off,
-  marks appear only on days covered by `Phases of the Moon` events.
+  marks appear only on days covered by `Phases of the Moon` events. Hovering
+  an icon shows its phase name and, when available, the exact event time.
 - **Merge same-name events with identical times** shows duplicate events
   from multiple calendars as one event whose bar/chip is split evenly into
   the applicable calendar colors. Events must have the same title and exactly

@@ -112,6 +112,7 @@ def test_moon_merge_and_clock_setting_wiring():
     assert "clockFormat" in main
     assert "CalendarMath.displayEvents" in main
     assert "CalendarMath.moonPhasesForDisplay" in main
+    assert "CalendarMath.moonDetails" in main
     assert "Format.customClock(root.now, root.clockFormat)" in main
 
     settings = (PACKAGE / "contents" / "ui" / "SettingsOverlay.qml").read_text(

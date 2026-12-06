@@ -63,6 +63,8 @@ PlasmoidItem {
     readonly property var displayedMoonPhases: CalendarMath.moonPhasesForDisplay(
         root.moonPhases, root.events, root.moonCalendarId,
         root.showMoonPhases, root.replaceMoonEvents)
+    readonly property var moonDetails: CalendarMath.moonDetails(
+        root.events, root.moonCalendarId)
     readonly property var calendarMap: {
         var map = {}
         var list = calendars || []
@@ -668,6 +670,7 @@ PlasmoidItem {
                 today: root.now
                 events: root.displayEvents
                 moonPhases: root.displayedMoonPhases
+                moonDetails: root.moonDetails
                 calendarMap: root.calendarMap
                 darkMode: root.darkMode
 

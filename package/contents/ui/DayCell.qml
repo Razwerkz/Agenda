@@ -8,6 +8,7 @@ Item {
     property bool isToday: false
     property bool isOtherMonth: false
     property string moonPhase: ""
+    property string moonTooltip: ""
     property var chips: []
     property int hiddenCount: 0
     property real barSpace: 0
@@ -138,6 +139,7 @@ Item {
         width: Style.px(root.scaleWidth, 13)
         height: width
         phase: root.moonPhase
+        tooltipText: root.moonTooltip
         darkMode: root.darkMode
         opacity: 0.55
         visible: root.moonPhase !== ""

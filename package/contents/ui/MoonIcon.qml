@@ -1,9 +1,11 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 
 Item {
     id: root
 
     property string phase: ""
+    property string tooltipText: ""
     property bool darkMode: true
 
     AgendaTheme {
@@ -86,6 +88,17 @@ Item {
             ctx.lineWidth = Math.max(1, radius * 0.1)
             ctx.stroke()
         }
+    }
+
+    HoverHandler {
+        id: hoverHandler
+    }
+
+    QQC2.ToolTip {
+        objectName: "moonTooltip"
+        visible: hoverHandler.hovered && root.tooltipText !== ""
+        text: root.tooltipText
+        delay: 400
     }
 
     onPhaseChanged: canvas.repaint()
