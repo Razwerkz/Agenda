@@ -643,37 +643,52 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 spacing: Style.px(root.width, 10)
 
-                ColumnLayout {
-                    spacing: Style.px(root.width, 2)
+                RowLayout {
+                    spacing: Style.px(root.width, 8)
+                    Layout.alignment: Qt.AlignTop
 
-                    Text {
-                        text: Format.header(root.now)
+                    Kirigami.Icon {
+                        objectName: "headerCalendarIcon"
+                        Layout.preferredWidth: Style.px(root.width, 22)
+                        Layout.preferredHeight: Style.px(root.width, 22)
+                        Layout.alignment: Qt.AlignTop
+                        source: "view-calendar"
                         color: theme.foreground
-                        font.pixelSize: Style.px(root.width, 26)
-                        font.weight: Font.DemiBold
                     }
 
-                    Text {
-                        text: Format.customClock(root.now, root.clockFormat)
-                        color: theme.muted
-                        font.family: "monospace"
-                        font.pixelSize: Style.px(root.width, 13)
-                        font.letterSpacing: Style.px(root.width, 1.2)
-                    }
+                    ColumnLayout {
+                        spacing: Style.px(root.width, 2)
 
-                    Text {
-                        objectName: "statusText"
-                        visible: text !== ""
-                        Layout.preferredWidth: Math.min(implicitWidth, Style.px(root.width, 440))
-                        Layout.maximumWidth: Style.px(root.width, 440)
-                        text: !root.authenticated
-                            ? "Connect Google Calendar in settings"
-                            : root.lastError
-                        color: (root.authenticated && root.backendOnline
-                                && !root.isSyncing && root.lastError !== "")
-                            ? theme.error : theme.muted
-                        font.pixelSize: Style.px(root.width, 12)
-                        elide: Text.ElideRight
+                        Text {
+                            text: Format.header(root.now)
+                            color: theme.foreground
+                            font.pixelSize: Style.px(root.width, 26)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            text: Format.customClock(root.now, root.clockFormat)
+                            color: theme.muted
+                            font.family: "monospace"
+                            font.pixelSize: Style.px(root.width, 13)
+                            font.letterSpacing: Style.px(root.width, 1.2)
+                        }
+
+                        Text {
+                            objectName: "statusText"
+                            visible: text !== ""
+                            Layout.preferredWidth: Math.min(implicitWidth,
+                                Style.px(root.width, 440))
+                            Layout.maximumWidth: Style.px(root.width, 440)
+                            text: !root.authenticated
+                                ? "Connect Google Calendar in settings"
+                                : root.lastError
+                            color: (root.authenticated && root.backendOnline
+                                    && !root.isSyncing && root.lastError !== "")
+                                ? theme.error : theme.muted
+                            font.pixelSize: Style.px(root.width, 12)
+                            elide: Text.ElideRight
+                        }
                     }
                 }
 
